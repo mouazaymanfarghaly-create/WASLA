@@ -1,8 +1,3 @@
-// ==========================================
-// WASLA | وَصلة
-// Firebase Application
-// ==========================================
-
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
 
 import {
@@ -15,25 +10,21 @@ import {
 
 import {
   getFirestore,
-  collection,
   doc,
-  setDoc,
-  addDoc,
   getDoc,
-  updateDoc,
-  onSnapshot,
+  setDoc,
+  collection,
+  addDoc,
   query,
   orderBy,
   limit,
-  serverTimestamp,
+  onSnapshot,
   runTransaction,
-  arrayUnion
+  serverTimestamp,
+  increment
 } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
 
-// ==========================================
-// 1. FIREBASE CONFIGURATION
-// ==========================================
-
+// Firebase configuration
 const firebaseConfig = {
   apiKey: "AIzaSyDApxnACxwnDzjiKrzxpNWfNAQqiXBpAtc",
   authDomain: "wasla-6f669.firebaseapp.com",
@@ -47,141 +38,85 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// ==========================================
-// 2. GLOBAL VARIABLES
-// ==========================================
+const $ = id => document.getElementById(id);
 
 let currentUser = null;
 let unsubscribePosts = null;
-let unsubscribeUsers = null;
+let unsubscribeMembers = null;
+let toastTimer = null;
 
-const $ = (id) => document.getElementById(id);
+$("currentYear").textContent = new Date().getFullYear();
 
-// ==========================================
-// 3. HELPER FUNCTIONS
-// ==========================================
-
-function showToast(message) {
-  const toast = $("toast");
-  if (!toast) return;
-
-  toast.textContent = message;
-  toast.classList.add("show");
-
-  clearTimeout(window.waslaToastTimer);
-  window.waslaToastTimer = setTimeout(() => {
-    toast.classList.remove("show");
-  }, 3500);
+function toast(message) {
+  const el = $("toast");
+  el.textContent = message;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3500);
 }
 
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[char]);
+function openModal(mode = "login") {
+  $("authModal").classList.add("show");
+  showMode(mode);
 }
 
-function setButtonLoading(button, loading, normalText) {
-  if (!button) return;
-  button.disabled = loading;
-  button.textContent = loading ? "يرجى الانتظار..." : normalText;
+function closeModal() {
+  $("authModal").classList.remove("show");
 }
 
-function formatDate(timestamp) {
-  if (!timestamp || typeof timestamp.toDate !== "function") {
-    return "منذ قليل";
-  }
-
-  return timestamp.toDate().toLocaleDateString("ar-EG", {
-    year: "numeric",
-    month: "short",
-    day: "numeric"
-  });
+function showMode(mode) {
+  $("loginForm").style.display = mode === "login" ? "block" : "none";
+  $("signupForm").style.display = mode === "signup" ? "block" : "none";
 }
 
 function friendlyError(error) {
-  const errors = {
-    "auth/email-already-in-use": "هذا البريد الإلكتروني مسجل بالفعل.",
+  const messages = {
+    "auth/email-already-in-use": "البريد الإلكتروني مسجل بالفعل.",
     "auth/invalid-email": "البريد الإلكتروني غير صحيح.",
-    "auth/weak-password": "كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل.",
+    "auth/weak-password": "كلمة المرور يجب أن تكون 6 أحرف على الأقل.",
     "auth/invalid-credential": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
-    "auth/user-not-found": "لا يوجد حساب بهذا البريد الإلكتروني.",
-    "auth/wrong-password": "كلمة المرور غير صحيحة.",
-    "auth/network-request-failed": "تأكد من اتصالك بالإنترنت.",
-    "permission-denied": "صلاحيات Firebase غير مكتملة. سنضبط قواعد الحماية في الخطوة التالية.",
-    "unavailable": "خدمة Firebase غير متاحة حاليًا. حاول مرة أخرى."
+    "auth/network-request-failed": "تحقق من اتصال الإنترنت.",
+    "permission-denied": "Firebase رفض العملية بسبب قواعد الصلاحيات."
   };
 
-  return errors[error?.code] || error?.message || "حدث خطأ غير متوقع.";
+  return messages[error.code] || error.message || "حدث خطأ غير متوقع.";
 }
 
-// ==========================================
-// 4. MODAL CONTROLS
-// ==========================================
+// Modal buttons
+$("loginOpenBtn").addEventListener("click", () => openModal("login"));
+$("signupOpenBtn").addEventListener("click", () => openModal("signup"));
+$("heroJoinBtn").addEventListener("click", () => openModal("signup"));
+$("closeAuthBtn").addEventListener("click", closeModal);
+$("showSignupBtn").addEventListener("click", () => showMode("signup"));
+$("showLoginBtn").addEventListener("click", () => showMode("login"));
 
-function openAuthModal(mode = "login") {
-  $("authModal")?.classList.add("show");
-  showAuthMode(mode);
-}
-
-function closeAuthModal() {
-  $("authModal")?.classList.remove("show");
-}
-
-function showAuthMode(mode) {
-  const login = $("loginForm");
-  const signup = $("signupForm");
-
-  if (!login || !signup) return;
-
-  login.style.display = mode === "login" ? "block" : "none";
-  signup.style.display = mode === "signup" ? "block" : "none";
-}
-
-$("loginOpenBtn")?.addEventListener("click", () => openAuthModal("login"));
-$("signupOpenBtn")?.addEventListener("click", () => openAuthModal("signup"));
-$("heroJoinBtn")?.addEventListener("click", () => openAuthModal("signup"));
-$("closeAuthBtn")?.addEventListener("click", closeAuthModal);
-
-$("showSignupBtn")?.addEventListener("click", () => showAuthMode("signup"));
-$("showLoginBtn")?.addEventListener("click", () => showAuthMode("login"));
-
-$("authModal")?.addEventListener("click", (event) => {
-  if (event.target === $("authModal")) closeAuthModal();
+$("authModal").addEventListener("click", event => {
+  if (event.target === $("authModal")) closeModal();
 });
 
-// ==========================================
-// 5. SIGN UP
-// ==========================================
-
-$("signupBtn")?.addEventListener("click", async () => {
+// Sign up
+$("signupBtn").addEventListener("click", async () => {
   const name = $("signupName").value.trim();
   const email = $("signupEmail").value.trim();
   const password = $("signupPassword").value;
   const skill = $("signupSkill").value.trim();
 
   if (!name || !email || !password) {
-    showToast("من فضلك أكمل الاسم والبريد الإلكتروني وكلمة المرور.");
+    toast("أكمل الاسم والبريد الإلكتروني وكلمة المرور.");
     return;
   }
 
   if (password.length < 6) {
-    showToast("كلمة المرور يجب ألا تقل عن 6 أحرف.");
+    toast("كلمة المرور يجب ألا تقل عن 6 أحرف.");
     return;
   }
 
   const button = $("signupBtn");
-  setButtonLoading(button, true, "إنشاء الحساب");
+  button.disabled = true;
+  button.textContent = "جارٍ إنشاء الحساب...";
 
   try {
-    const result = await createUserWithEmailAndPassword(
-      auth,
-      email,
-      password
-    );
+    const result = await createUserWithEmailAndPassword(auth, email, password);
 
     await setDoc(doc(db, "users", result.user.uid), {
       name,
@@ -191,131 +126,113 @@ $("signupBtn")?.addEventListener("click", async () => {
       createdAt: serverTimestamp()
     });
 
-    closeAuthModal();
-    showToast("مرحبًا بك في مجتمع وَصلة! تم إنشاء حسابك.");
+    closeModal();
+    toast("أهلًا بك في مجتمع وَصلة!");
   } catch (error) {
-    showToast(friendlyError(error));
+    console.error(error);
+    toast(friendlyError(error));
   } finally {
-    setButtonLoading(button, false, "إنشاء الحساب");
+    button.disabled = false;
+    button.textContent = "إنشاء الحساب";
   }
 });
 
-// ==========================================
-// 6. LOGIN
-// ==========================================
-
-$("loginBtn")?.addEventListener("click", async () => {
+// Login
+$("loginBtn").addEventListener("click", async () => {
   const email = $("loginEmail").value.trim();
   const password = $("loginPassword").value;
 
   if (!email || !password) {
-    showToast("اكتب البريد الإلكتروني وكلمة المرور.");
+    toast("اكتب البريد الإلكتروني وكلمة المرور.");
     return;
   }
 
   const button = $("loginBtn");
-  setButtonLoading(button, true, "تسجيل الدخول");
+  button.disabled = true;
+  button.textContent = "جارٍ تسجيل الدخول...";
 
   try {
     await signInWithEmailAndPassword(auth, email, password);
-    closeAuthModal();
-    showToast("تم تسجيل الدخول بنجاح.");
+    closeModal();
+    toast("تم تسجيل الدخول بنجاح.");
   } catch (error) {
-    showToast(friendlyError(error));
+    console.error(error);
+    toast(friendlyError(error));
   } finally {
-    setButtonLoading(button, false, "تسجيل الدخول");
+    button.disabled = false;
+    button.textContent = "تسجيل الدخول";
   }
 });
 
-// ==========================================
-// 7. LOGOUT
-// ==========================================
-
-$("logoutBtn")?.addEventListener("click", async () => {
+// Logout
+$("logoutBtn").addEventListener("click", async () => {
   try {
     await signOut(auth);
-    showToast("تم تسجيل الخروج.");
+    toast("تم تسجيل الخروج.");
   } catch (error) {
-    showToast(friendlyError(error));
+    toast(friendlyError(error));
   }
 });
 
-// ==========================================
-// 8. AUTH STATE
-// ==========================================
-
-onAuthStateChanged(auth, async (user) => {
+// Authentication state
+onAuthStateChanged(auth, async user => {
   currentUser = user;
 
-  const loginButton = $("loginOpenBtn");
-  const signupButton = $("signupOpenBtn");
-  const userArea = $("userArea");
-  const userName = $("navUserName");
-  const postHint = $("postHint");
-  const postText = $("postText");
-
   if (user) {
-    if (loginButton) loginButton.style.display = "none";
-    if (signupButton) signupButton.style.display = "none";
-    if (userArea) userArea.classList.add("show");
+    $("loginOpenBtn").style.display = "none";
+    $("signupOpenBtn").style.display = "none";
+    $("userArea").classList.add("show");
 
-    let name = user.displayName || user.email;
+    let name = user.email || "عضو وَصلة";
 
     try {
       const profile = await getDoc(doc(db, "users", user.uid));
-      if (profile.exists()) {
-        name = profile.data().name || name;
-      }
+      if (profile.exists()) name = profile.data().name || name;
     } catch (error) {
-      console.error("Profile read error:", error);
+      console.error("Profile:", error);
     }
 
-    if (userName) userName.textContent = `أهلًا، ${name}`;
-    if (postHint) postHint.textContent = "شارك فكرة أو مهارة مع المجتمع.";
-    if (postText) postText.placeholder = "اكتب مشاركتك التعليمية هنا...";
+    $("navUserName").textContent = `أهلًا، ${name}`;
+    $("postHint").textContent = "شارك فكرة أو مهارة مع المجتمع.";
   } else {
-    if (loginButton) loginButton.style.display = "";
-    if (signupButton) signupButton.style.display = "";
-    if (userArea) userArea.classList.remove("show");
-
-    if (postHint) postHint.textContent = "سجّل الدخول للمشاركة مع المجتمع.";
-    if (postText) postText.placeholder = "ما المهارة التي تستطيع تعليمها؟ أو ماذا تريد أن تتعلم؟";
+    $("loginOpenBtn").style.display = "";
+    $("signupOpenBtn").style.display = "";
+    $("userArea").classList.remove("show");
+    $("postHint").textContent = "سجّل الدخول للمشاركة مع المجتمع.";
   }
 
-  listenToPosts();
+  loadPosts();
 });
 
-// ==========================================
-// 9. CREATE A POST
-// ==========================================
-
-$("publishBtn")?.addEventListener("click", async () => {
+// Publish post
+$("publishBtn").addEventListener("click", async () => {
   if (!currentUser) {
-    showToast("سجّل الدخول أولًا حتى تتمكن من النشر.");
-    openAuthModal("login");
+    toast("سجّل الدخول أولًا.");
+    openModal("login");
     return;
   }
 
   const text = $("postText").value.trim();
 
   if (text.length < 3) {
-    showToast("اكتب مشاركة أطول قليلًا.");
+    toast("اكتب مشاركة أطول قليلًا.");
     return;
   }
 
   if (text.length > 2000) {
-    showToast("المشاركة طويلة جدًا. الحد الأقصى 2000 حرف.");
+    toast("الحد الأقصى للمشاركة 2000 حرف.");
     return;
   }
 
   const button = $("publishBtn");
-  setButtonLoading(button, true, "نشر المشاركة");
+  button.disabled = true;
+  button.textContent = "جارٍ النشر...";
 
   try {
     const profile = await getDoc(doc(db, "users", currentUser.uid));
     const name = profile.exists()
       ? profile.data().name || "عضو وَصلة"
-      : "عضو وَصلة";
+      : currentUser.email;
 
     await addDoc(collection(db, "posts"), {
       text,
@@ -326,26 +243,19 @@ $("publishBtn")?.addEventListener("click", async () => {
     });
 
     $("postText").value = "";
-    showToast("تم نشر مشاركتك بنجاح!");
+    toast("تم نشر مشاركتك!");
   } catch (error) {
-    showToast(friendlyError(error));
+    console.error(error);
+    toast(friendlyError(error));
   } finally {
-    setButtonLoading(button, false, "نشر المشاركة");
+    button.disabled = false;
+    button.textContent = "نشر المشاركة";
   }
 });
 
-// ==========================================
-// 10. LOAD POSTS
-// ==========================================
-
-function listenToPosts() {
-  if (unsubscribePosts) {
-    unsubscribePosts();
-    unsubscribePosts = null;
-  }
-
-  const container = $("postsContainer");
-  if (!container) return;
+// Load posts
+function loadPosts() {
+  if (unsubscribePosts) unsubscribePosts();
 
   const postsQuery = query(
     collection(db, "posts"),
@@ -353,209 +263,169 @@ function listenToPosts() {
     limit(40)
   );
 
-  unsubscribePosts = onSnapshot(postsQuery, (snapshot) => {
+  unsubscribePosts = onSnapshot(postsQuery, snapshot => {
     $("postCount").textContent = snapshot.size.toLocaleString("en-US");
 
     if (snapshot.empty) {
-      container.innerHTML = `
-        <div class="empty-state">
-          <div style="font-size:35px">🌿</div>
-          <strong>كن أول من يشارك المعرفة!</strong>
-          <div>اكتب أول مشاركة تعليمية في مجتمع وَصلة.</div>
-        </div>
-      `;
+      $("postsContainer").innerHTML =
+        '<div class="empty">🌿<br>كن أول من يشارك المعرفة في مجتمع وَصلة.</div>';
       return;
     }
 
-    container.innerHTML = "";
+    $("postsContainer").innerHTML = "";
 
-    snapshot.forEach((postDocument) => {
-      const post = postDocument.data();
-      const postId = postDocument.id;
+    snapshot.forEach(postDoc => {
+      const post = postDoc.data();
       const likes = Array.isArray(post.likes) ? post.likes : [];
       const liked = currentUser && likes.includes(currentUser.uid);
-      const initial = (post.authorName || "و").trim().charAt(0);
 
       const article = document.createElement("article");
       article.className = "post";
 
-      article.innerHTML = `
-        <div class="post-head">
-          <div class="avatar">${escapeHTML(initial)}</div>
-          <div>
-            <strong>${escapeHTML(post.authorName || "عضو وَصلة")}</strong>
-            <small>${formatDate(post.createdAt)}</small>
-          </div>
-        </div>
+      const head = document.createElement("div");
+      head.className = "post-head";
 
-        <div class="post-content">${escapeHTML(post.text)}</div>
+      const avatar = document.createElement("div");
+      avatar.className = "avatar";
+      avatar.textContent = (post.authorName || "و").charAt(0);
 
-        <div class="post-actions">
-          <button class="text-action like-button" data-post-id="${escapeHTML(postId)}">
-            ${liked ? "❤️" : "🤍"} ${likes.length} إعجاب
-          </button>
-          <span class="text-action">🌱 مجتمع وَصلة</span>
-        </div>
-      `;
+      const details = document.createElement("div");
+      const author = document.createElement("strong");
+      author.textContent = post.authorName || "عضو وَصلة";
 
-      container.appendChild(article);
+      const date = document.createElement("small");
+      date.textContent = post.createdAt?.toDate
+        ? post.createdAt.toDate().toLocaleDateString("ar-EG")
+        : "منذ قليل";
+
+      details.append(author, date);
+      head.append(avatar, details);
+
+      const content = document.createElement("div");
+      content.className = "post-content";
+      content.textContent = post.text || "";
+
+      const actions = document.createElement("div");
+      actions.className = "post-actions";
+
+      const like = document.createElement("button");
+      like.className = "text-btn";
+      like.dataset.postId = postDoc.id;
+      like.textContent = `${liked ? "❤️" : "🤍"} ${likes.length} إعجاب`;
+
+      actions.appendChild(like);
+      article.append(head, content, actions);
+      $("postsContainer").appendChild(article);
     });
-  }, (error) => {
-    console.error("Posts listener error:", error);
-    showToast(friendlyError(error));
+  }, error => {
+    console.error("Posts error:", error);
+    toast(friendlyError(error));
   });
 }
 
-// ==========================================
-// 11. LIKE A POST
-// ==========================================
-
-$("postsContainer")?.addEventListener("click", async (event) => {
-  const button = event.target.closest(".like-button");
+// Likes
+$("postsContainer").addEventListener("click", async event => {
+  const button = event.target.closest("button[data-post-id]");
   if (!button) return;
 
   if (!currentUser) {
-    showToast("سجّل الدخول للإعجاب بالمشاركة.");
-    openAuthModal("login");
+    toast("سجّل الدخول للإعجاب.");
+    openModal("login");
     return;
   }
 
-  const postId = button.dataset.postId;
-  if (!postId) return;
+  const postRef = doc(db, "posts", button.dataset.postId);
 
   try {
-    const postRef = doc(db, "posts", postId);
+    await runTransaction(db, async transaction => {
+      const snapshot = await transaction.get(postRef);
+      if (!snapshot.exists()) return;
 
-    await runTransaction(db, async (transaction) => {
-      const postSnapshot = await transaction.get(postRef);
+      const likes = snapshot.data().likes || [];
+      const hasLiked = likes.includes(currentUser.uid);
 
-      if (!postSnapshot.exists()) {
-        throw new Error("المشاركة غير موجودة.");
-      }
-
-      const likes = postSnapshot.data().likes || [];
-      const alreadyLiked = likes.includes(currentUser.uid);
-
-      if (alreadyLiked) {
-        transaction.update(postRef, {
-          likes: likes.filter((uid) => uid !== currentUser.uid)
-        });
-      } else {
-        transaction.update(postRef, {
-          likes: arrayUnion(currentUser.uid)
-        });
-      }
+      transaction.update(postRef, {
+        likes: hasLiked
+          ? likes.filter(id => id !== currentUser.uid)
+          : [...likes, currentUser.uid]
+      });
     });
   } catch (error) {
-    showToast(friendlyError(error));
+    console.error(error);
+    toast(friendlyError(error));
   }
 });
 
-// ==========================================
-// 12. VISITOR COUNTER
-// Starts at 100
-// One count per browser tab session
-// ==========================================
+// Visitor counter
+async function startVisitorCounter() {
+  const ref = doc(db, "stats", "visitors");
+  const key = "wasla_counted_v2";
 
-async function updateVisitorCounter() {
-  const counterElement = $("visitorCount");
-  const counterRef = doc(db, "stats", "visitors");
-
-  const sessionKey = "wasla_visitor_counted_v1";
-  let alreadyCounted = false;
+  let counted = false;
+  try {
+    counted = sessionStorage.getItem(key) === "yes";
+  } catch (_) {}
 
   try {
-    alreadyCounted = sessionStorage.getItem(sessionKey) === "yes";
-  } catch (error) {
-    console.warn("Session storage unavailable:", error);
-  }
+    const total = await runTransaction(db, async transaction => {
+      const snapshot = await transaction.get(ref);
 
-  try {
-    const total = await runTransaction(db, async (transaction) => {
-      const counterSnapshot = await transaction.get(counterRef);
-
-      // First initialization: start at exactly 100.
-      if (!counterSnapshot.exists()) {
-        transaction.set(counterRef, {
+      if (!snapshot.exists()) {
+        transaction.set(ref, {
           count: 100,
           updatedAt: serverTimestamp()
         });
-
         return 100;
       }
 
-      const currentCount = Number(counterSnapshot.data().count || 100);
+      const current = Number(snapshot.data().count || 100);
 
-      // Count a new browser session once.
-      if (!alreadyCounted) {
-        const nextCount = currentCount + 1;
-
-        transaction.update(counterRef, {
-          count: nextCount,
+      if (!counted) {
+        transaction.update(ref, {
+          count: increment(1),
           updatedAt: serverTimestamp()
         });
-
-        return nextCount;
+        return current + 1;
       }
 
-      return currentCount;
+      return current;
     });
 
-    if (counterElement) {
-      counterElement.textContent = total.toLocaleString("en-US");
-    }
+    $("visitorCount").textContent = total.toLocaleString("en-US");
 
     try {
-      sessionStorage.setItem(sessionKey, "yes");
-    } catch (error) {
-      console.warn("Could not save visitor session:", error);
-    }
-
+      sessionStorage.setItem(key, "yes");
+    } catch (_) {}
   } catch (error) {
-    console.error("Visitor counter error:", error);
-
-    // Temporary visual fallback only.
-    if (counterElement) {
-      counterElement.textContent = "100";
-    }
-
-    showToast("عداد الزوار يحتاج إلى ضبط صلاحيات Firestore.");
+    console.error("Counter error:", error);
+    $("visitorCount").textContent = "100";
   }
 }
 
-// ==========================================
-// 13. MEMBERS COUNTER
-// ==========================================
+// Members counter
+function startMembersCounter() {
+  if (unsubscribeMembers) unsubscribeMembers();
 
-function listenToMembers() {
-  if (unsubscribeUsers) unsubscribeUsers();
-
-  unsubscribeUsers = onSnapshot(
+  unsubscribeMembers = onSnapshot(
     collection(db, "users"),
-    (snapshot) => {
-      $("memberCount").textContent =
-        snapshot.size.toLocaleString("en-US");
+    snapshot => {
+      $("memberCount").textContent = snapshot.size.toLocaleString("en-US");
     },
-    (error) => {
-      console.error("Members counter error:", error);
+    error => {
+      console.error("Members error:", error);
       $("memberCount").textContent = "—";
     }
   );
 }
 
-// ==========================================
-// 14. START APPLICATION
-// ==========================================
-
-async function startWASLA() {
-  $("visitorCount").textContent = "100";
-  $("memberCount").textContent = "—";
-  $("postCount").textContent = "—";
-
-  await updateVisitorCounter();
-  listenToMembers();
+// Start
+async function startApp() {
+  await startVisitorCounter();
+  startMembersCounter();
 }
 
-startWASLA();
+startApp().catch(error => {
+  console.error("WASLA startup error:", error);
+});
 
-console.log("WASLA Firebase application initialized.");
+console.log("WASLA is ready.");
