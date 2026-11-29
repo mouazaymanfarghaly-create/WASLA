@@ -1,4 +1,4 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 
 import {
   getAuth,
@@ -6,25 +6,28 @@ import {
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 
 import {
   getFirestore,
-  doc,
-  getDoc,
-  setDoc,
   collection,
+  doc,
+  setDoc,
+  getDoc,
   addDoc,
+  onSnapshot,
   query,
   orderBy,
   limit,
-  onSnapshot,
   runTransaction,
   serverTimestamp,
   increment
-} from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
-// Firebase configuration
+// ======================================
+// 1. FIREBASE CONFIGURATION
+// ======================================
+
 const firebaseConfig = {
   apiKey: "AIzaSyDApxnACxwnDzjiKrzxpNWfNAQqiXBpAtc",
   authDomain: "wasla-6f669.firebaseapp.com",
@@ -38,85 +41,113 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-const $ = id => document.getElementById(id);
+// ======================================
+// 2. GLOBAL VARIABLES
+// ======================================
 
 let currentUser = null;
-let unsubscribePosts = null;
-let unsubscribeMembers = null;
-let toastTimer = null;
+let currentUserProfile = null;
+let postsUnsubscribe = null;
+const commentListeners = new Map();
+
+const $ = (id) => document.getElementById(id);
 
 $("currentYear").textContent = new Date().getFullYear();
 
-function toast(message) {
-  const el = $("toast");
-  el.textContent = message;
-  el.classList.add("show");
+// ======================================
+// 3. NOTIFICATIONS
+// ======================================
+
+let toastTimer;
+
+function showToast(message) {
+  const toast = $("toast");
+  toast.textContent = message;
+  toast.style.display = "block";
+
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 3500);
-}
 
-function openModal(mode = "login") {
-  $("authModal").classList.add("show");
-  showMode(mode);
-}
-
-function closeModal() {
-  $("authModal").classList.remove("show");
-}
-
-function showMode(mode) {
-  $("loginForm").style.display = mode === "login" ? "block" : "none";
-  $("signupForm").style.display = mode === "signup" ? "block" : "none";
+  toastTimer = setTimeout(() => {
+    toast.style.display = "none";
+  }, 3500);
 }
 
 function friendlyError(error) {
   const messages = {
-    "auth/email-already-in-use": "البريد الإلكتروني مسجل بالفعل.",
+    "auth/email-already-in-use": "هذا البريد الإلكتروني مسجل بالفعل.",
     "auth/invalid-email": "البريد الإلكتروني غير صحيح.",
-    "auth/weak-password": "كلمة المرور يجب أن تكون 6 أحرف على الأقل.",
+    "auth/weak-password": "كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل.",
     "auth/invalid-credential": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
-    "auth/network-request-failed": "تحقق من اتصال الإنترنت.",
-    "permission-denied": "Firebase رفض العملية بسبب قواعد الصلاحيات."
+    "auth/user-not-found": "لا يوجد حساب بهذا البريد.",
+    "auth/wrong-password": "كلمة المرور غير صحيحة.",
+    "auth/too-many-requests": "محاولات كثيرة. حاول مرة أخرى لاحقًا.",
+    "permission-denied": "ليس لديك صلاحية لتنفيذ العملية.",
+    "unavailable": "تعذر الاتصال بالخدمة. تحقق من الإنترنت."
   };
 
-  return messages[error.code] || error.message || "حدث خطأ غير متوقع.";
+  return messages[error.code] || "حدث خطأ. حاول مرة أخرى.";
 }
 
-// Modal buttons
-$("loginOpenBtn").addEventListener("click", () => openModal("login"));
-$("signupOpenBtn").addEventListener("click", () => openModal("signup"));
-$("heroJoinBtn").addEventListener("click", () => openModal("signup"));
-$("closeAuthBtn").addEventListener("click", closeModal);
-$("showSignupBtn").addEventListener("click", () => showMode("signup"));
-$("showLoginBtn").addEventListener("click", () => showMode("login"));
+// ======================================
+// 4. AUTHENTICATION MODAL
+// ======================================
 
-$("authModal").addEventListener("click", event => {
-  if (event.target === $("authModal")) closeModal();
+function openAuth(mode = "login") {
+  $("authModal").classList.add("show");
+  showAuthMode(mode);
+}
+
+function closeAuth() {
+  $("authModal").classList.remove("show");
+}
+
+function showAuthMode(mode) {
+  $("loginPanel").classList.toggle("hidden", mode !== "login");
+  $("signupPanel").classList.toggle("hidden", mode !== "signup");
+}
+
+$("loginOpenBtn").addEventListener("click", () => openAuth("login"));
+$("signupOpenBtn").addEventListener("click", () => openAuth("signup"));
+$("heroJoinBtn").addEventListener("click", () => {
+  if (!currentUser) openAuth("signup");
 });
 
-// Sign up
-$("signupBtn").addEventListener("click", async () => {
+$("closeAuthBtn").addEventListener("click", closeAuth);
+
+$("authModal").addEventListener("click", (event) => {
+  if (event.target === $("authModal")) closeAuth();
+});
+
+$("showSignupBtn").addEventListener("click", () => showAuthMode("signup"));
+$("showLoginBtn").addEventListener("click", () => showAuthMode("login"));
+
+// ======================================
+// 5. SIGN UP
+// ======================================
+
+$("signupForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+
   const name = $("signupName").value.trim();
   const email = $("signupEmail").value.trim();
   const password = $("signupPassword").value;
   const skill = $("signupSkill").value.trim();
 
-  if (!name || !email || !password) {
-    toast("أكمل الاسم والبريد الإلكتروني وكلمة المرور.");
-    return;
-  }
-
-  if (password.length < 6) {
-    toast("كلمة المرور يجب ألا تقل عن 6 أحرف.");
+  if (!name || !email || password.length < 6) {
+    showToast("راجع البيانات المطلوبة.");
     return;
   }
 
   const button = $("signupBtn");
   button.disabled = true;
-  button.textContent = "جارٍ إنشاء الحساب...";
+  button.textContent = "جاري إنشاء الحساب...";
 
   try {
-    const result = await createUserWithEmailAndPassword(auth, email, password);
+    const result = await createUserWithEmailAndPassword(
+      auth,
+      email,
+      password
+    );
 
     await setDoc(doc(db, "users", result.user.uid), {
       name,
@@ -126,136 +157,160 @@ $("signupBtn").addEventListener("click", async () => {
       createdAt: serverTimestamp()
     });
 
-    closeModal();
-    toast("أهلًا بك في مجتمع وَصلة!");
+    $("signupForm").reset();
+    closeAuth();
+    showToast("تم إنشاء حسابك بنجاح! أهلًا بك في وَصلة.");
+
   } catch (error) {
-    console.error(error);
-    toast(friendlyError(error));
+    console.error("Signup error:", error);
+    showToast(friendlyError(error));
   } finally {
     button.disabled = false;
     button.textContent = "إنشاء الحساب";
   }
 });
 
-// Login
-$("loginBtn").addEventListener("click", async () => {
+// ======================================
+// 6. LOGIN
+// ======================================
+
+$("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+
   const email = $("loginEmail").value.trim();
   const password = $("loginPassword").value;
 
-  if (!email || !password) {
-    toast("اكتب البريد الإلكتروني وكلمة المرور.");
-    return;
-  }
-
   const button = $("loginBtn");
   button.disabled = true;
-  button.textContent = "جارٍ تسجيل الدخول...";
+  button.textContent = "جاري الدخول...";
 
   try {
     await signInWithEmailAndPassword(auth, email, password);
-    closeModal();
-    toast("تم تسجيل الدخول بنجاح.");
+
+    $("loginForm").reset();
+    closeAuth();
+    showToast("تم تسجيل الدخول بنجاح.");
+
   } catch (error) {
-    console.error(error);
-    toast(friendlyError(error));
+    console.error("Login error:", error);
+    showToast(friendlyError(error));
   } finally {
     button.disabled = false;
     button.textContent = "تسجيل الدخول";
   }
 });
 
-// Logout
+// ======================================
+// 7. LOGOUT
+// ======================================
+
 $("logoutBtn").addEventListener("click", async () => {
   try {
     await signOut(auth);
-    toast("تم تسجيل الخروج.");
+    showToast("تم تسجيل الخروج.");
   } catch (error) {
-    toast(friendlyError(error));
+    showToast(friendlyError(error));
   }
 });
 
-// Authentication state
-onAuthStateChanged(auth, async user => {
+// ======================================
+// 8. AUTH STATE
+// ======================================
+
+onAuthStateChanged(auth, async (user) => {
   currentUser = user;
+  currentUserProfile = null;
 
   if (user) {
-    $("loginOpenBtn").style.display = "none";
-    $("signupOpenBtn").style.display = "none";
-    $("userArea").classList.add("show");
-
-    let name = user.email || "عضو وَصلة";
-
     try {
       const profile = await getDoc(doc(db, "users", user.uid));
-      if (profile.exists()) name = profile.data().name || name;
+
+      if (profile.exists()) {
+        currentUserProfile = profile.data();
+      }
     } catch (error) {
-      console.error("Profile:", error);
+      console.error("Profile error:", error);
     }
 
-    $("navUserName").textContent = `أهلًا، ${name}`;
-    $("postHint").textContent = "شارك فكرة أو مهارة مع المجتمع.";
+    $("userArea").classList.remove("hidden");
+    $("guestArea").classList.add("hidden");
+
+    $("navUserName").textContent =
+      currentUserProfile?.name || user.email;
+
+    $("postHint").textContent = "شارك أفكارك مع مجتمع وَصلة";
   } else {
-    $("loginOpenBtn").style.display = "";
-    $("signupOpenBtn").style.display = "";
-    $("userArea").classList.remove("show");
-    $("postHint").textContent = "سجّل الدخول للمشاركة مع المجتمع.";
+    $("userArea").classList.add("hidden");
+    $("guestArea").classList.remove("hidden");
+
+    $("postHint").textContent = "سجّل الدخول للمشاركة في المجتمع";
   }
 
-  loadPosts();
+  renderPosts();
 });
 
-// Publish post
-$("publishBtn").addEventListener("click", async () => {
-  if (!currentUser) {
-    toast("سجّل الدخول أولًا.");
-    openModal("login");
-    return;
-  }
+// ======================================
+// 9. VISITOR COUNTER
+// ======================================
 
-  const text = $("postText").value.trim();
-
-  if (text.length < 3) {
-    toast("اكتب مشاركة أطول قليلًا.");
-    return;
-  }
-
-  if (text.length > 2000) {
-    toast("الحد الأقصى للمشاركة 2000 حرف.");
-    return;
-  }
-
-  const button = $("publishBtn");
-  button.disabled = true;
-  button.textContent = "جارٍ النشر...";
+async function initializeVisitorCounter() {
+  const counterRef = doc(db, "stats", "visitors");
 
   try {
-    const profile = await getDoc(doc(db, "users", currentUser.uid));
-    const name = profile.exists()
-      ? profile.data().name || "عضو وَصلة"
-      : currentUser.email;
+    let alreadyCounted = false;
 
-    await addDoc(collection(db, "posts"), {
-      text,
-      authorId: currentUser.uid,
-      authorName: name,
-      likes: [],
-      createdAt: serverTimestamp()
+    try {
+      alreadyCounted =
+        sessionStorage.getItem("wasla_counted_v3") === "yes";
+    } catch (_) {}
+
+    await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(counterRef);
+
+      if (!snapshot.exists()) {
+        transaction.set(counterRef, {
+          count: 100,
+          updatedAt: serverTimestamp()
+        });
+      } else if (!alreadyCounted) {
+        transaction.update(counterRef, {
+          count: increment(1),
+          updatedAt: serverTimestamp()
+        });
+      }
     });
 
-    $("postText").value = "";
-    toast("تم نشر مشاركتك!");
-  } catch (error) {
-    console.error(error);
-    toast(friendlyError(error));
-  } finally {
-    button.disabled = false;
-    button.textContent = "نشر المشاركة";
-  }
-});
+    try {
+      sessionStorage.setItem("wasla_counted_v3", "yes");
+    } catch (_) {}
 
-// Load posts
-function loadPosts() {
-  if (unsubscribePosts) unsubscribePosts();
+    onSnapshot(counterRef, (snapshot) => {
+      if (snapshot.exists()) {
+        $("visitorCount").textContent =
+          Number(snapshot.data().count || 100).toLocaleString("en-US");
+      }
+    }, (error) => {
+      console.error("Visitor counter:", error);
+    });
+
+  } catch (error) {
+    console.error("Visitor counter error:", error);
+  }
+}
+
+initializeVisitorCounter();
+
+// ======================================
+// 10. POSTS
+// ======================================
+
+function renderPosts() {
+  const postsContainer = $("postsContainer");
+
+  if (postsUnsubscribe) {
+    postsUnsubscribe();
+    postsUnsubscribe = null;
+  }
 
   const postsQuery = query(
     collection(db, "posts"),
@@ -263,169 +318,321 @@ function loadPosts() {
     limit(40)
   );
 
-  unsubscribePosts = onSnapshot(postsQuery, snapshot => {
+  postsUnsubscribe = onSnapshot(postsQuery, (snapshot) => {
     $("postCount").textContent = snapshot.size.toLocaleString("en-US");
 
     if (snapshot.empty) {
-      $("postsContainer").innerHTML =
-        '<div class="empty">🌿<br>كن أول من يشارك المعرفة في مجتمع وَصلة.</div>';
+      postsContainer.innerHTML =
+        '<div class="empty-state">لا توجد منشورات حتى الآن. كن أول من يشارك!</div>';
       return;
     }
 
-    $("postsContainer").innerHTML = "";
+    postsContainer.replaceChildren();
 
-    snapshot.forEach(postDoc => {
-      const post = postDoc.data();
-      const likes = Array.isArray(post.likes) ? post.likes : [];
-      const liked = currentUser && likes.includes(currentUser.uid);
+    snapshot.forEach((postSnapshot) => {
+      const post = postSnapshot.data();
 
-      const article = document.createElement("article");
-      article.className = "post";
-
-      const head = document.createElement("div");
-      head.className = "post-head";
-
-      const avatar = document.createElement("div");
-      avatar.className = "avatar";
-      avatar.textContent = (post.authorName || "و").charAt(0);
-
-      const details = document.createElement("div");
-      const author = document.createElement("strong");
-      author.textContent = post.authorName || "عضو وَصلة";
-
-      const date = document.createElement("small");
-      date.textContent = post.createdAt?.toDate
-        ? post.createdAt.toDate().toLocaleDateString("ar-EG")
-        : "منذ قليل";
-
-      details.append(author, date);
-      head.append(avatar, details);
-
-      const content = document.createElement("div");
-      content.className = "post-content";
-      content.textContent = post.text || "";
-
-      const actions = document.createElement("div");
-      actions.className = "post-actions";
-
-      const like = document.createElement("button");
-      like.className = "text-btn";
-      like.dataset.postId = postDoc.id;
-      like.textContent = `${liked ? "❤️" : "🤍"} ${likes.length} إعجاب`;
-
-      actions.appendChild(like);
-      article.append(head, content, actions);
-      $("postsContainer").appendChild(article);
+      postsContainer.appendChild(
+        createPostElement(postSnapshot.id, post)
+      );
     });
-  }, error => {
+
+  }, (error) => {
     console.error("Posts error:", error);
-    toast(friendlyError(error));
+    postsContainer.textContent = "تعذر تحميل المنشورات.";
   });
 }
 
-// Likes
-$("postsContainer").addEventListener("click", async event => {
-  const button = event.target.closest("button[data-post-id]");
-  if (!button) return;
+// ======================================
+// 11. CREATE POST ELEMENT
+// ======================================
 
+function createPostElement(postId, post) {
+  const card = document.createElement("article");
+  card.className = "post-card";
+
+  const header = document.createElement("div");
+  header.className = "post-header";
+
+  const avatar = document.createElement("div");
+  avatar.className = "avatar";
+  avatar.textContent = (post.authorName || "م").charAt(0);
+
+  const authorInfo = document.createElement("div");
+
+  const author = document.createElement("div");
+  author.className = "post-author";
+  author.textContent = post.authorName || "عضو في وَصلة";
+
+  const time = document.createElement("div");
+  time.className = "post-time";
+  time.textContent = formatDate(post.createdAt);
+
+  authorInfo.append(author, time);
+  header.append(avatar, authorInfo);
+
+  const text = document.createElement("div");
+  text.className = "post-text";
+  text.textContent = post.text || "";
+
+  const actions = document.createElement("div");
+  actions.className = "post-actions";
+
+  const likeButton = document.createElement("button");
+  likeButton.className = "action-btn";
+
+  const likes = Array.isArray(post.likes) ? post.likes : [];
+  const liked = currentUser && likes.includes(currentUser.uid);
+
+  likeButton.textContent =
+    `${liked ? "♥" : "♡"} إعجاب (${likes.length})`;
+
+  if (liked) likeButton.classList.add("liked");
+
+  likeButton.addEventListener("click", () => toggleLike(postId));
+
+  const commentLabel = document.createElement("span");
+  commentLabel.className = "muted";
+  commentLabel.textContent = "التعليقات";
+
+  actions.append(likeButton, commentLabel);
+
+  const commentsSection = document.createElement("section");
+  commentsSection.className = "comments-section";
+
+  const commentsTitle = document.createElement("div");
+  commentsTitle.className = "comments-title";
+  commentsTitle.textContent = "التعليقات";
+
+  const commentsList = document.createElement("div");
+  commentsList.className = "comments-list";
+  commentsList.textContent = "جاري تحميل التعليقات...";
+
+  commentsSection.append(commentsTitle, commentsList);
+
+  if (currentUser) {
+    const commentForm = document.createElement("form");
+    commentForm.className = "comment-form";
+
+    const commentInput = document.createElement("input");
+    commentInput.type = "text";
+    commentInput.maxLength = 500;
+    commentInput.placeholder = "اكتب تعليقك...";
+    commentInput.required = true;
+
+    const submitButton = document.createElement("button");
+    submitButton.type = "submit";
+    submitButton.className = "btn btn-green";
+    submitButton.textContent = "إرسال";
+
+    commentForm.append(commentInput, submitButton);
+
+    commentForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const commentText = commentInput.value.trim();
+
+      if (!commentText) return;
+
+      submitButton.disabled = true;
+
+      try {
+        await addDoc(
+          collection(db, "posts", postId, "comments"),
+          {
+            text: commentText,
+            authorId: currentUser.uid,
+            authorName:
+              currentUserProfile?.name || currentUser.email,
+            createdAt: serverTimestamp()
+          }
+        );
+
+        commentInput.value = "";
+        showToast("تم نشر تعليقك.");
+
+      } catch (error) {
+        console.error("Comment error:", error);
+        showToast(friendlyError(error));
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+
+    commentsSection.appendChild(commentForm);
+
+  } else {
+    const loginMessage = document.createElement("p");
+    loginMessage.className = "muted";
+    loginMessage.textContent = "سجّل الدخول حتى تتمكن من كتابة تعليق.";
+    commentsSection.appendChild(loginMessage);
+  }
+
+  card.append(header, text, actions, commentsSection);
+
+  listenToComments(postId, commentsList);
+
+  return card;
+}
+
+// ======================================
+// 12. LIKE SYSTEM
+// ======================================
+
+async function toggleLike(postId) {
   if (!currentUser) {
-    toast("سجّل الدخول للإعجاب.");
-    openModal("login");
+    showToast("سجّل الدخول أولًا للإعجاب بالمنشورات.");
+    openAuth("login");
     return;
   }
 
-  const postRef = doc(db, "posts", button.dataset.postId);
-
   try {
-    await runTransaction(db, async transaction => {
+    const postRef = doc(db, "posts", postId);
+
+    await runTransaction(db, async (transaction) => {
       const snapshot = await transaction.get(postRef);
+
       if (!snapshot.exists()) return;
 
       const likes = snapshot.data().likes || [];
-      const hasLiked = likes.includes(currentUser.uid);
+      const alreadyLiked = likes.includes(currentUser.uid);
+
+      const updatedLikes = alreadyLiked
+        ? likes.filter((id) => id !== currentUser.uid)
+        : [...likes, currentUser.uid];
 
       transaction.update(postRef, {
-        likes: hasLiked
-          ? likes.filter(id => id !== currentUser.uid)
-          : [...likes, currentUser.uid]
+        likes: updatedLikes
       });
     });
+
   } catch (error) {
-    console.error(error);
-    toast(friendlyError(error));
+    console.error("Like error:", error);
+    showToast(friendlyError(error));
   }
-});
+}
 
-// Visitor counter
-async function startVisitorCounter() {
-  const ref = doc(db, "stats", "visitors");
-  const key = "wasla_counted_v2";
+// ======================================
+// 13. COMMENTS LIVE LISTENER
+// ======================================
 
-  let counted = false;
-  try {
-    counted = sessionStorage.getItem(key) === "yes";
-  } catch (_) {}
+function listenToComments(postId, container) {
+  if (commentListeners.has(postId)) {
+    commentListeners.get(postId)();
+  }
 
-  try {
-    const total = await runTransaction(db, async transaction => {
-      const snapshot = await transaction.get(ref);
+  const commentsQuery = query(
+    collection(db, "posts", postId, "comments"),
+    orderBy("createdAt", "asc"),
+    limit(100)
+  );
 
-      if (!snapshot.exists()) {
-        transaction.set(ref, {
-          count: 100,
-          updatedAt: serverTimestamp()
-        });
-        return 100;
-      }
+  const unsubscribe = onSnapshot(commentsQuery, (snapshot) => {
+    container.replaceChildren();
 
-      const current = Number(snapshot.data().count || 100);
+    if (snapshot.empty) {
+      const empty = document.createElement("div");
+      empty.className = "muted";
+      empty.textContent = "لا توجد تعليقات حتى الآن.";
+      container.appendChild(empty);
+      return;
+    }
 
-      if (!counted) {
-        transaction.update(ref, {
-          count: increment(1),
-          updatedAt: serverTimestamp()
-        });
-        return current + 1;
-      }
+    snapshot.forEach((commentSnapshot) => {
+      const comment = commentSnapshot.data();
 
-      return current;
+      const item = document.createElement("div");
+      item.className = "comment-item";
+
+      const author = document.createElement("div");
+      author.className = "comment-author";
+      author.textContent = comment.authorName || "عضو";
+
+      const commentText = document.createElement("div");
+      commentText.className = "comment-text";
+      commentText.textContent = comment.text || "";
+
+      const date = document.createElement("div");
+      date.className = "comment-time";
+      date.textContent = formatDate(comment.createdAt);
+
+      item.append(author, commentText, date);
+      container.appendChild(item);
     });
 
-    $("visitorCount").textContent = total.toLocaleString("en-US");
+  }, (error) => {
+    console.error("Comments listener:", error);
+    container.textContent = "تعذر تحميل التعليقات.";
+  });
 
-    try {
-      sessionStorage.setItem(key, "yes");
-    } catch (_) {}
-  } catch (error) {
-    console.error("Counter error:", error);
-    $("visitorCount").textContent = "100";
+  commentListeners.set(postId, unsubscribe);
+}
+
+// ======================================
+// 14. PUBLISH POST
+// ======================================
+
+$("publishBtn").addEventListener("click", async () => {
+  if (!currentUser) {
+    showToast("سجّل الدخول أولًا لنشر منشور.");
+    openAuth("login");
+    return;
   }
-}
 
-// Members counter
-function startMembersCounter() {
-  if (unsubscribeMembers) unsubscribeMembers();
+  const text = $("postText").value.trim();
 
-  unsubscribeMembers = onSnapshot(
-    collection(db, "users"),
-    snapshot => {
-      $("memberCount").textContent = snapshot.size.toLocaleString("en-US");
-    },
-    error => {
-      console.error("Members error:", error);
-      $("memberCount").textContent = "—";
-    }
-  );
-}
+  if (text.length < 3) {
+    showToast("اكتب منشورًا أطول قليلًا.");
+    return;
+  }
 
-// Start
-async function startApp() {
-  await startVisitorCounter();
-  startMembersCounter();
-}
+  if (text.length > 2000) {
+    showToast("المنشور طويل جدًا.");
+    return;
+  }
 
-startApp().catch(error => {
-  console.error("WASLA startup error:", error);
+  const button = $("publishBtn");
+  button.disabled = true;
+  button.textContent = "جاري النشر...";
+
+  try {
+    await addDoc(collection(db, "posts"), {
+      text,
+      authorId: currentUser.uid,
+      authorName:
+        currentUserProfile?.name || currentUser.email,
+      likes: [],
+      createdAt: serverTimestamp()
+    });
+
+    $("postText").value = "";
+    showToast("تم نشر منشورك بنجاح.");
+
+  } catch (error) {
+    console.error("Publish error:", error);
+    showToast(friendlyError(error));
+  } finally {
+    button.disabled = false;
+    button.textContent = "نشر المنشور";
+  }
 });
 
-console.log("WASLA is ready.");
+// ======================================
+// 15. DATE FORMAT
+// ======================================
+
+function formatDate(timestamp) {
+  if (!timestamp || !timestamp.toDate) {
+    return "الآن";
+  }
+
+  return timestamp.toDate().toLocaleString("ar-EG", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+console.log("WASLA application initialized successfully.");
