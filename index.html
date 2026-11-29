@@ -1,188 +1,581 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#103d32">
-<title>WASLA | وَصلة</title>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<style>
-:root{--green:#103d32;--green2:#1c5948;--gold:#c69b4d;--cream:#faf7ef;--text:#20342e;--muted:#78847e;--border:#eae6dc}
-*{box-sizing:border-box}
-body{margin:0;background:var(--cream);color:var(--text);font-family:Cairo,sans-serif}
-button,input,textarea{font:inherit}
-button{cursor:pointer}
-.container{width:min(1100px,92%);margin:auto}
-header{background:white;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10}
-nav{min-height:72px;display:flex;justify-content:space-between;align-items:center;gap:12px}
-.brand{font-size:24px;font-weight:900;color:var(--green)}
-.brand span{color:var(--gold)}
-.actions{display:flex;gap:8px;align-items:center}
-.btn{border:0;border-radius:11px;padding:10px 17px;font-weight:800}
-.primary{background:var(--green);color:white}
-.outline{background:white;color:var(--green);border:1px solid var(--green)}
-.gold{background:var(--gold);color:white}
-.hero{padding:65px 0;text-align:center;background:radial-gradient(circle at top, #efe5cf,transparent 65%)}
-.hero h1{font-size:clamp(34px,6vw,58px);color:var(--green);line-height:1.4;margin:0}
-.hero h1 span{color:var(--gold)}
-.hero p{max-width:650px;margin:15px auto 25px;line-height:2;color:var(--muted)}
-.hero-mark{width:130px;height:130px;border-radius:38px;background:var(--green);color:var(--gold);font-size:75px;font-weight:900;display:grid;place-items:center;margin:30px auto;box-shadow:0 15px 35px #103d3225}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin:25px auto 50px}
-.stat,.panel,.feature{background:white;border:1px solid var(--border);border-radius:18px;padding:20px;box-shadow:0 7px 25px #18372b0b}
-.stat{text-align:center}
-.stat strong{display:block;font-size:27px;color:var(--green)}
-.stat span{font-size:13px;color:var(--muted)}
-h2{color:var(--green);font-size:26px}
-.heading{margin-bottom:20px}
-.heading p{color:var(--muted);font-size:14px}
-.features{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-bottom:50px}
-.feature h3{color:var(--green);margin:8px 0}
-.feature p{font-size:13px;line-height:1.8;color:var(--muted)}
-.feature-icon{font-size:30px}
-.community{display:grid;grid-template-columns:1fr 280px;gap:18px;margin-bottom:50px}
-.panel h3{color:var(--green)}
-textarea{width:100%;min-height:100px;resize:vertical;border:1px solid var(--border);border-radius:12px;padding:13px;background:#fdfcf8;outline:none}
-textarea:focus,input:focus{border-color:var(--gold)}
-.composer{display:grid;gap:12px}
-.composer-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-small,.muted{color:var(--muted)}
-.post{border:1px solid var(--border);padding:16px;border-radius:14px;margin-top:13px;background:white}
-.post-head{display:flex;align-items:center;gap:10px}
-.avatar{width:42px;height:42px;border-radius:50%;background:#e9efe9;color:var(--green);display:grid;place-items:center;font-weight:900}
-.post-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;margin:15px 0}
-.post-actions{border-top:1px solid var(--border);padding-top:10px}
-.text-btn{border:0;background:transparent;color:var(--green);font-weight:800}
-.empty{text-align:center;padding:28px;color:var(--muted);line-height:2}
-.tags{display:flex;flex-wrap:wrap;gap:8px}
-.tag{background:#f5f0e5;color:var(--green);border-radius:30px;padding:7px 11px;font-size:12px;font-weight:800}
-.help{background:#edf3ed;padding:14px;border-radius:13px;font-size:13px;line-height:2}
-footer{background:var(--green);color:white;padding:28px 0;margin-top:35px}
-.footer-inner{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.modal{display:none;position:fixed;inset:0;background:#0a1e18b8;z-index:30;align-items:center;justify-content:center;padding:15px}
-.modal.show{display:flex}
-.modal-box{background:white;width:min(430px,100%);padding:25px;border-radius:20px;position:relative;max-height:90vh;overflow:auto}
-.modal-box h2{margin-top:0}
-.close{position:absolute;left:15px;top:12px;border:0;border-radius:50%;width:34px;height:34px;font-size:20px}
-.field{margin:13px 0}
-.field label{display:block;color:var(--green);font-size:13px;font-weight:800;margin-bottom:5px}
-.field input{width:100%;padding:12px;border:1px solid var(--border);border-radius:10px;outline:none}
-.full{width:100%}
-.switch{text-align:center;font-size:13px;margin-top:15px;color:var(--muted)}
-.switch button{border:0;background:none;color:var(--green);font-weight:900}
-.toast{display:none;position:fixed;bottom:20px;left:20px;z-index:50;background:var(--green);color:white;padding:13px 18px;border-radius:12px;max-width:90%}
-.toast.show{display:block}
-.user-area{display:none;align-items:center;gap:8px}
-.user-area.show{display:flex}
-@media(max-width:800px){.features{grid-template-columns:repeat(2,1fr)}.community{grid-template-columns:1fr}}
-@media(max-width:500px){nav{min-height:65px}.brand{font-size:19px}.btn{padding:9px 11px;font-size:12px}.hero{padding:40px 0}.stats{gap:7px}.stat{padding:12px 4px}.stat strong{font-size:20px}.stat span{font-size:10px}.features{gap:9px}.feature{padding:14px}.user-name{display:none}}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#103d32">
+  <meta name="description" content="WASLA - مساحة للطلاب لتبادل المهارات والمعرفة والتعلم معًا.">
+  <title>WASLA | وَصلة</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --green: #103d32;
+      --green2: #195747;
+      --gold: #d5ad61;
+      --cream: #f8f6ef;
+      --white: #ffffff;
+      --text: #24332d;
+      --muted: #78847d;
+      --border: #e8e9e1;
+      --red: #c65b56;
+      --shadow: 0 8px 28px rgba(16,61,50,.07);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: 'Cairo', sans-serif;
+      background: var(--cream);
+      color: var(--text);
+    }
+
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+
+    .navbar {
+      background: var(--green);
+      color: white;
+      padding: 13px 6%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 15px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      box-shadow: 0 3px 15px #00000016;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 23px;
+      font-weight: 900;
+      letter-spacing: .5px;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      background: var(--gold);
+      color: var(--green);
+      display: grid;
+      place-items: center;
+      font-size: 25px;
+      font-weight: 900;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 19px;
+      font-weight: 700;
+      transition: .2s;
+    }
+
+    .btn:hover { transform: translateY(-1px); }
+    .btn-gold { background: var(--gold); color: var(--green); }
+    .btn-outline { background: transparent; color: white; border: 1px solid #ffffff80; }
+    .btn-green { background: var(--green); color: white; }
+    .btn-light { background: #edf2ed; color: var(--green); }
+
+    .container {
+      width: min(1120px, 92%);
+      margin: 30px auto;
+    }
+
+    .hero {
+      background: linear-gradient(125deg, #103d32, #205d49);
+      color: white;
+      border-radius: 22px;
+      padding: 45px 7%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 25px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .hero::after {
+      content: "وَ";
+      position: absolute;
+      left: 5%;
+      top: -65px;
+      color: #ffffff0b;
+      font-size: 260px;
+      font-weight: 900;
+      pointer-events: none;
+    }
+
+    .hero-content { max-width: 650px; position: relative; z-index: 1; }
+
+    .hero-tag {
+      color: var(--gold);
+      font-weight: 800;
+      letter-spacing: 1px;
+      font-size: 13px;
+    }
+
+    .hero h1 {
+      font-size: clamp(30px, 5vw, 48px);
+      line-height: 1.4;
+      margin: 10px 0;
+    }
+
+    .hero p {
+      color: #e0e9e3;
+      line-height: 2;
+      margin: 0 0 22px;
+    }
+
+    .hero-symbol {
+      font-size: 110px;
+      color: var(--gold);
+      opacity: .9;
+      font-weight: 900;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 15px;
+      margin: 22px 0 30px;
+    }
+
+    .stat-card {
+      background: white;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      border-radius: 15px;
+      padding: 18px;
+      text-align: center;
+    }
+
+    .stat-number {
+      color: var(--green);
+      font-size: 27px;
+      font-weight: 900;
+      direction: ltr;
+    }
+
+    .stat-label { color: var(--muted); font-size: 13px; }
+
+    .section-title {
+      font-size: 22px;
+      color: var(--green);
+      font-weight: 900;
+      margin: 30px 0 15px;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 22px;
+      align-items: start;
+    }
+
+    .panel, .post-card {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .composer { padding: 20px; margin-bottom: 18px; }
+
+    .composer h3 { margin: 0 0 12px; color: var(--green); }
+
+    textarea, input {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      outline: none;
+      background: #fdfdfb;
+      color: var(--text);
+    }
+
+    textarea:focus, input:focus { border-color: var(--green2); }
+
+    .composer textarea { min-height: 100px; resize: vertical; }
+
+    .composer-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .muted { color: var(--muted); font-size: 12px; }
+
+    .post-card { padding: 20px; margin-bottom: 15px; }
+
+    .post-header {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin-bottom: 12px;
+    }
+
+    .avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: #e9efe9;
+      color: var(--green);
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
+    .post-author { font-weight: 800; color: var(--green); }
+    .post-time { font-size: 11px; color: var(--muted); }
+    .post-text { line-height: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+    .post-actions {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      margin-top: 14px;
+    }
+
+    .action-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 700;
+      padding: 5px;
+    }
+
+    .action-btn:hover { color: var(--green); }
+    .action-btn.liked { color: #c45c55; }
+
+    .comments-section {
+      margin-top: 15px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .comments-title { font-size: 13px; font-weight: 800; color: var(--green); }
+    .comments-list { margin: 10px 0; }
+    .comment-item {
+      background: #f7f8f4;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin: 8px 0;
+    }
+
+    .comment-author { font-size: 12px; font-weight: 800; color: var(--green); }
+    .comment-text { font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
+    .comment-time { font-size: 10px; color: var(--muted); }
+
+    .comment-form { display: flex; gap: 8px; margin-top: 10px; }
+    .comment-form input { min-width: 0; }
+    .comment-form button { flex-shrink: 0; }
+
+    .sidebar { padding: 20px; }
+    .sidebar h3 { margin: 0 0 12px; color: var(--green); }
+    .sidebar p { color: var(--muted); font-size: 13px; line-height: 2; }
+
+    .feature {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      margin: 13px 0;
+      font-size: 13px;
+    }
+
+    .feature-icon { color: var(--gold); font-size: 19px; }
+
+    .empty-state {
+      text-align: center;
+      padding: 35px 15px;
+      color: var(--muted);
+      background: white;
+      border: 1px dashed var(--border);
+      border-radius: 15px;
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      padding: 35px 10px;
+      font-size: 12px;
+    }
+
+    /* Authentication modal */
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: #10251fcc;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .modal.show { display: flex; }
+
+    .modal-box {
+      background: white;
+      border-radius: 18px;
+      width: min(440px, 100%);
+      padding: 25px;
+      position: relative;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .modal-box h2 { color: var(--green); margin: 0 0 5px; }
+    .modal-subtitle { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+
+    .close-modal {
+      position: absolute;
+      left: 15px;
+      top: 12px;
+      border: 0;
+      background: #f0f2ed;
+      color: var(--green);
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      font-size: 20px;
+    }
+
+    .form-group { margin: 12px 0; }
+    .form-group label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+
+    .form-submit { width: 100%; margin-top: 12px; }
+    .switch-auth { text-align: center; font-size: 12px; margin-top: 15px; color: var(--muted); }
+    .text-link { border: 0; background: none; color: var(--green2); font-weight: 900; }
+
+    .hidden { display: none !important; }
+
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      right: 50%;
+      transform: translateX(50%);
+      background: var(--green);
+      color: white;
+      padding: 12px 20px;
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      z-index: 50;
+      display: none;
+      max-width: 90%;
+      text-align: center;
+      font-size: 13px;
+    }
+
+    @media (max-width: 800px) {
+      .main-grid { grid-template-columns: 1fr; }
+      .sidebar { order: 2; }
+      .hero-symbol { display: none; }
+    }
+
+    @media (max-width: 520px) {
+      .navbar { padding: 10px 4%; }
+      .brand { font-size: 19px; }
+      .brand-mark { width: 36px; height: 36px; }
+      .nav-actions { gap: 6px; }
+      .nav-actions .btn { padding: 8px 10px; font-size: 12px; }
+      .container { width: 94%; margin: 18px auto; }
+      .hero { padding: 30px 22px; border-radius: 16px; }
+      .stats { gap: 8px; }
+      .stat-card { padding: 12px 5px; }
+      .stat-number { font-size: 21px; }
+      .stat-label { font-size: 10px; }
+      .post-card, .composer { padding: 15px; }
+      .comment-form { flex-direction: column; }
+      .comment-form button { width: 100%; }
+    }
+  </style>
 </head>
+
 <body>
 
-<header>
-<nav class="container">
-<a class="brand" href="#">WASLA <span>| وَصلة</span></a>
-<div class="actions">
-<div class="user-area" id="userArea">
-<span id="navUserName" class="user-name"></span>
-<button class="btn outline" id="logoutBtn">خروج</button>
-</div>
-<button class="btn outline" id="loginOpenBtn">دخول</button>
-<button class="btn primary" id="signupOpenBtn">انضم إلينا</button>
-</div>
-</nav>
-</header>
+  <header class="navbar">
+    <div class="brand">
+      <div class="brand-mark">وَ</div>
+      <span>WASLA</span>
+    </div>
 
-<main>
-<section class="hero">
-<div class="container">
-<div class="hero-mark">و</div>
-<h1>معًا نتعلم،<br><span>ومعًا نكبر.</span></h1>
-<p>منصة تجمع الطلاب لتبادل المهارات والمعرفة. شارك ما تتقنه، واكتشف ما يستطيع الآخرون تعليمك إياه. المعرفة للجميع.</p>
-<button class="btn primary" id="heroJoinBtn">ابدأ رحلتك الآن ←</button>
-</div>
-</section>
+    <div class="nav-actions">
+      <div id="userArea" class="hidden">
+        <span id="navUserName"></span>
+        <button class="btn btn-outline" id="logoutBtn">خروج</button>
+      </div>
+      <div id="guestArea">
+        <button class="btn btn-outline" id="loginOpenBtn">دخول</button>
+        <button class="btn btn-gold" id="signupOpenBtn">انضم إلينا</button>
+      </div>
+    </div>
+  </header>
 
-<div class="container">
-<section class="stats">
-<div class="stat"><strong id="visitorCount">100</strong><span>زائر للمنصة</span></div>
-<div class="stat"><strong id="memberCount">—</strong><span>أعضاء المجتمع</span></div>
-<div class="stat"><strong id="postCount">—</strong><span>مشاركة تعليمية</span></div>
-</section>
+  <main class="container">
 
-<section>
-<div class="heading"><h2>كل ما تحتاجه لتتعلم</h2><p>مساحة واحدة تجمع الطلاب والمعرفة والمهارات.</p></div>
-<div class="features">
-<div class="feature"><div class="feature-icon">💡</div><h3>شارك مهاراتك</h3><p>اعرض ما تتقنه وساعد غيرك على تعلم شيء جديد.</p></div>
-<div class="feature"><div class="feature-icon">🎯</div><h3>اكتشف من يعلمك</h3><p>ابحث عن طلاب لديهم خبرة في المهارات التي تريد تعلمها.</p></div>
-<div class="feature"><div class="feature-icon">💬</div><h3>تواصل وتعاون</h3><p>ابدأ نقاشات تعليمية وتبادل المعرفة باحترام.</p></div>
-<div class="feature"><div class="feature-icon">🌱</div><h3>انمُ مع المجتمع</h3><p>تعلم باستمرار وشارك تقدمك مع الآخرين.</p></div>
-</div>
-</section>
+    <section class="hero">
+      <div class="hero-content">
+        <div class="hero-tag">YOUR MIND. YOUR SKILLS. YOUR CONNECTION.</div>
+        <h1>مع بعض نتعلم، نشارك، ونكبر.</h1>
+        <p>
+          وَصلة مساحة تجمع الطلاب لتبادل المهارات والمعرفة.
+          علّم غيرك حاجة تعرفها، واتعلم حاجة جديدة من غيرك.
+        </p>
+        <button class="btn btn-gold" id="heroJoinBtn">ابدأ رحلتك مع وَصلة</button>
+      </div>
+      <div class="hero-symbol">وَ</div>
+    </section>
 
-<section>
-<div class="heading"><h2>مجتمع وَصلة</h2><p>أفكار وأسئلة ومهارات يشاركها الطلاب.</p></div>
-<div class="community">
-<div class="panel">
-<h3>شارك شيئًا مع المجتمع</h3>
-<div class="composer">
-<textarea id="postText" placeholder="ما المهارة التي تستطيع تعليمها؟ أو ماذا تريد أن تتعلم؟"></textarea>
-<div class="composer-bottom">
-<small id="postHint">سجّل الدخول للمشاركة مع المجتمع.</small>
-<button class="btn primary" id="publishBtn">نشر المشاركة</button>
-</div>
-</div>
-<div id="postsContainer"><div class="empty">🌿<br>كن أول من يشارك المعرفة في مجتمع وَصلة.</div></div>
-</div>
+    <section class="stats">
+      <div class="stat-card">
+        <div class="stat-number" id="visitorCount">100</div>
+        <div class="stat-label">زائر للمنصة</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-number" id="memberCount">—</div>
+        <div class="stat-label">عضو في وَصلة</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-number" id="postCount">0</div>
+        <div class="stat-label">منشور مجتمعي</div>
+      </div>
+    </section>
 
-<aside class="panel">
-<h3>مهارات يمكنك اكتشافها</h3>
-<div class="tags">
-<span class="tag">البرمجة</span><span class="tag">الإنجليزية</span><span class="tag">التصميم</span><span class="tag">الرياضيات</span><span class="tag">الكتابة</span><span class="tag">التسويق</span><span class="tag">الذكاء الاصطناعي</span><span class="tag">البحث العلمي</span>
-</div>
-<hr style="border:0;border-top:1px solid var(--border);margin:20px 0">
-<h3>كيف تعمل وَصلة؟</h3>
-<div class="help"><b>١. شارك</b><br>اكتب ما تعرفه أو ما تريد تعلمه.<br><br><b>٢. تواصل</b><br>اكتشف أصحاب الاهتمامات المشتركة.<br><br><b>٣. تعلّم</b><br>تبادل المعرفة وساعد الآخرين.</div>
-</aside>
-</div>
-</section>
-</div>
-</main>
+    <h2 class="section-title">مجتمع وَصلة</h2>
 
-<footer>
-<div class="container footer-inner">
-<div><b>WASLA | وَصلة</b><br><small style="color:#d0ded7">Your Mind. Your Skills. Your Connection.</small></div>
-<small style="color:#d0ded7">© <span id="currentYear"></span> WASLA</small>
-</div>
-</footer>
+    <div class="main-grid">
+      <section>
+        <div class="panel composer">
+          <h3>شارك فكرة أو مهارة جديدة</h3>
+          <textarea id="postText" maxlength="2000" placeholder="اكتب شيئًا مفيدًا تحب مشاركته مع المجتمع..."></textarea>
+          <div class="composer-footer">
+            <span class="muted" id="postHint">سجّل الدخول للمشاركة في المجتمع</span>
+            <button class="btn btn-green" id="publishBtn">نشر المنشور</button>
+          </div>
+        </div>
 
-<div class="modal" id="authModal">
-<div class="modal-box">
-<button class="close" id="closeAuthBtn">×</button>
+        <div id="postsContainer">
+          <div class="empty-state">جاري تحميل المنشورات...</div>
+        </div>
+      </section>
 
-<div id="loginForm">
-<h2>مرحبًا بعودتك</h2>
-<p class="muted">سجّل الدخول لمتابعة رحلتك في وَصلة.</p>
-<div class="field"><label>البريد الإلكتروني</label><input type="email" id="loginEmail" autocomplete="email"></div>
-<div class="field"><label>كلمة المرور</label><input type="password" id="loginPassword" autocomplete="current-password"></div>
-<button class="btn primary full" id="loginBtn">تسجيل الدخول</button>
-<div class="switch">ليس لديك حساب؟ <button id="showSignupBtn">إنشاء حساب</button></div>
-</div>
+      <aside class="panel sidebar">
+        <h3>عن وَصلة</h3>
+        <p>
+          مجتمع تعليمي يساعد الطلاب على اكتشاف مهاراتهم ومشاركة المعرفة
+          وبناء علاقات تعليمية إيجابية.
+        </p>
 
-<div id="signupForm" style="display:none">
-<h2>انضم إلى وَصلة</h2>
-<p class="muted">أنشئ حسابك وابدأ مشاركة المعرفة.</p>
-<div class="field"><label>الاسم</label><input id="signupName" autocomplete="name"></div>
-<div class="field"><label>البريد الإلكتروني</label><input type="email" id="signupEmail" autocomplete="email"></div>
-<div class="field"><label>كلمة المرور</label><input type="password" id="signupPassword" autocomplete="new-password"></div>
-<div class="field"><label>المهارة أو الاهتمام (اختياري)</label><input id="signupSkill"></div>
-<button class="btn primary full" id="signupBtn">إنشاء الحساب</button>
-<div class="switch">لديك حساب بالفعل؟ <button id="showLoginBtn">تسجيل الدخول</button></div>
-</div>
-</div>
-</div>
+        <div class="feature">
+          <span class="feature-icon">✦</span>
+          <span>شارك المهارات التي تتقنها.</span>
+        </div>
+        <div class="feature">
+          <span class="feature-icon">✦</span>
+          <span>تعلم من تجارب الطلاب الآخرين.</span>
+        </div>
+        <div class="feature">
+          <span class="feature-icon">✦</span>
+          <span>ناقش الأفكار وتبادل المعرفة.</span>
+        </div>
 
-<div class="toast" id="toast"></div>
-<script type="module" src="app.js"></script>
+        <hr style="border:0;border-top:1px solid var(--border);margin:18px 0">
+        <h3>شعارنا</h3>
+        <p style="color:var(--green);font-weight:800">
+          Learn Together. Share Knowledge. Grow Together.
+        </p>
+      </aside>
+    </div>
+
+  </main>
+
+  <footer class="footer">
+    WASLA © <span id="currentYear"></span> — مساحة للتعلم والمشاركة والنمو.
+  </footer>
+
+  <!-- Authentication Modal -->
+  <div class="modal" id="authModal">
+    <div class="modal-box">
+      <button class="close-modal" id="closeAuthBtn" aria-label="إغلاق">×</button>
+
+      <div id="loginPanel">
+        <h2>مرحبًا بعودتك</h2>
+        <div class="modal-subtitle">سجّل الدخول إلى حسابك في وَصلة.</div>
+
+        <form id="loginForm">
+          <div class="form-group">
+            <label for="loginEmail">البريد الإلكتروني</label>
+            <input id="loginEmail" type="email" required autocomplete="email" placeholder="name@example.com">
+          </div>
+          <div class="form-group">
+            <label for="loginPassword">كلمة المرور</label>
+            <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="كلمة المرور">
+          </div>
+          <button class="btn btn-green form-submit" id="loginBtn" type="submit">تسجيل الدخول</button>
+        </form>
+
+        <div class="switch-auth">
+          ليس لديك حساب؟
+          <button class="text-link" id="showSignupBtn" type="button">أنشئ حسابًا</button>
+        </div>
+      </div>
+
+      <div id="signupPanel" class="hidden">
+        <h2>انضم إلى وَصلة</h2>
+        <div class="modal-subtitle">أنشئ حسابك وابدأ مشاركة المعرفة.</div>
+
+        <form id="signupForm">
+          <div class="form-group">
+            <label for="signupName">الاسم</label>
+            <input id="signupName" type="text" required maxlength="60" autocomplete="name" placeholder="اسمك">
+          </div>
+          <div class="form-group">
+            <label for="signupEmail">البريد الإلكتروني</label>
+            <input id="signupEmail" type="email" required autocomplete="email" placeholder="name@example.com">
+          </div>
+          <div class="form-group">
+            <label for="signupPassword">كلمة المرور</label>
+            <input id="signupPassword" type="password" required minlength="6" autocomplete="new-password" placeholder="6 أحرف على الأقل">
+          </div>
+          <div class="form-group">
+            <label for="signupSkill">مهارة تحب مشاركتها (اختياري)</label>
+            <input id="signupSkill" type="text" maxlength="80" placeholder="مثل: البرمجة، التصميم، اللغات">
+          </div>
+          <button class="btn btn-green form-submit" id="signupBtn" type="submit">إنشاء الحساب</button>
+        </form>
+
+        <div class="switch-auth">
+          لديك حساب بالفعل؟
+          <button class="text-link" id="showLoginBtn" type="button">سجّل الدخول</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div id="toast" role="status"></div>
+
+  <script type="module" src="app.js"></script>
 </body>
 </html>
