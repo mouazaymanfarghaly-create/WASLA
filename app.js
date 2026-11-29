@@ -1,39 +1,561 @@
-/* WASLA - configure your Supabase project in the two constants below. */
-const SUPABASE_URL = 'YOUR_SUPABASE_URL';
-const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
-const configured = SUPABASE_URL.startsWith('https://') && !SUPABASE_URL.includes('YOUR_') && !SUPABASE_ANON_KEY.includes('YOUR_');
-const db = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
-// Count one visit per browser tab session. The database RPC stores the total centrally.
-if (db && !sessionStorage.getItem('wasla_visit_counted')) {
-  db.rpc('record_site_visit').then(({error}) => {
-    if (!error) sessionStorage.setItem('wasla_visit_counted', '1');
-    else console.warn('WASLA visit counter:', error.message);
+// ==========================================
+// WASLA | وَصلة
+// Firebase Application
+// ==========================================
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+import {
+  getFirestore,
+  collection,
+  doc,
+  setDoc,
+  addDoc,
+  getDoc,
+  updateDoc,
+  onSnapshot,
+  query,
+  orderBy,
+  limit,
+  serverTimestamp,
+  runTransaction,
+  arrayUnion
+} from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+// ==========================================
+// 1. FIREBASE CONFIGURATION
+// ==========================================
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDApxnACxwnDzjiKrzxpNWfNAQqiXBpAtc",
+  authDomain: "wasla-6f669.firebaseapp.com",
+  projectId: "wasla-6f669",
+  storageBucket: "wasla-6f669.firebasestorage.app",
+  messagingSenderId: "599464936491",
+  appId: "1:599464936491:web:246608fc11e27a9876d66e"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// ==========================================
+// 2. GLOBAL VARIABLES
+// ==========================================
+
+let currentUser = null;
+let unsubscribePosts = null;
+let unsubscribeUsers = null;
+
+const $ = (id) => document.getElementById(id);
+
+// ==========================================
+// 3. HELPER FUNCTIONS
+// ==========================================
+
+function showToast(message) {
+  const toast = $("toast");
+  if (!toast) return;
+
+  toast.textContent = message;
+  toast.classList.add("show");
+
+  clearTimeout(window.waslaToastTimer);
+  window.waslaToastTimer = setTimeout(() => {
+    toast.classList.remove("show");
+  }, 3500);
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[char]);
+}
+
+function setButtonLoading(button, loading, normalText) {
+  if (!button) return;
+  button.disabled = loading;
+  button.textContent = loading ? "يرجى الانتظار..." : normalText;
+}
+
+function formatDate(timestamp) {
+  if (!timestamp || typeof timestamp.toDate !== "function") {
+    return "منذ قليل";
+  }
+
+  return timestamp.toDate().toLocaleDateString("ar-EG", {
+    year: "numeric",
+    month: "short",
+    day: "numeric"
   });
 }
-let user=null, profile=null, lang='ar', authMode='login', activePage='feed', activeChat=null, chatChannel=null, postsCache=[];
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const tr={ar:{welcome:'أهلًا بك في وَصلة',welcomeSub:'تعلّم مع الآخرين، وشارك المعرفة التي تمتلكها.',email:'البريد الإلكتروني',password:'كلمة المرور',fullName:'الاسم',stage:'المرحلة التعليمية',login:'تسجيل الدخول',signup:'إنشاء حساب',feed:'الرئيسية',discover:'اكتشف أشخاصًا',messages:'الرسائل',myProfile:'ملفي الشخصي',admin:'الإدارة',logout:'تسجيل الخروج',sideNote:'كل شخص هنا لديه شيء يتعلمه وشيء يستطيع تعليمه.',popular:'مجالات شائعة',community:'مجتمع آمن ومحترم',safety:'لا تشارك بياناتك الشخصية أو كلمات المرور. أبلغ عن أي سلوك غير مناسب، وتعامل باحترام مع الجميع.',hello:'أهلًا',hero:'المعرفة تكبر لما نشاركها.',heroSub:'اعثر على شريك تعلّم، شارك خبرتك، وابدأ رحلة جديدة.',write:'شارك ما تتعلمه أو ما تستطيع تعليمه...',publish:'نشر البوست',category:'المجال',all:'كل المجالات',comments:'تعليقات',comment:'اكتب تعليقًا...',send:'إرسال',learn:'أريد تعلم',teach:'أستطيع تعليم',find:'بحث',connect:'إرسال رسالة',noPosts:'لا توجد منشورات بعد. كن أول من يشارك!',discoverTitle:'اكتشف أشخاصًا',discoverSub:'اعثر على أشخاص يشاركونك الاهتمامات أو يستطيعون مساعدتك.',chatsTitle:'رسائلي',chooseChat:'اختر محادثة لبدء التواصل',profileTitle:'ملفي الشخصي',save:'حفظ التغييرات',edit:'تعديل الملف',name:'الاسم',bio:'نبذة عنك',skillsTeach:'مهارات أستطيع تعليمها (افصل بينها بفواصل)',skillsLearn:'مهارات أريد تعلمها (افصل بينها بفواصل)',stageLabel:'المرحلة',noPeople:'لم نعثر على أشخاص بعد.',report:'إبلاغ',adminTitle:'لوحة الإدارة',adminOnly:'هذه الصفحة للمشرفين فقط.',reported:'تم إرسال البلاغ للمراجعة.',saved:'تم الحفظ بنجاح.',sent:'تم الإرسال.',error:'حدث خطأ. حاول مرة أخرى.',config:'أضف بيانات Supabase في app.js ثم نفّذ ملف قاعدة البيانات الموجود في مجلد supabase.',signout:'هل تريد تسجيل الخروج؟',online:'رسالة خاصة',start:'ابدأ محادثة',postDeleted:'حذف المنشور',delete:'حذف',noChats:'لا توجد محادثات بعد.',members:'أعضاء',status:'حالة الحساب'},en:{welcome:'Welcome to WASLA',welcomeSub:'Learn with others and share what you know.',email:'Email address',password:'Password',fullName:'Full name',stage:'Education stage',login:'Log in',signup:'Create account',feed:'Home',discover:'Discover people',messages:'Messages',myProfile:'My profile',admin:'Admin',logout:'Log out',sideNote:'Everyone has something to learn and something to teach.',popular:'Popular topics',community:'A safe, respectful community',safety:'Never share passwords or sensitive personal details. Report inappropriate behavior and treat everyone with respect.',hello:'Hello',hero:'Knowledge grows when we share it.',heroSub:'Find a learning partner, share your skills, and start something new.',write:'Share what you are learning or what you can teach...',publish:'Publish post',category:'Topic',all:'All topics',comments:'Comments',comment:'Write a comment...',send:'Send',learn:'I want to learn',teach:'I can teach',find:'Search',discoverTitle:'Discover people',discoverSub:'Find people with shared interests or skills to teach you.',chatsTitle:'My messages',chooseChat:'Choose a conversation to connect',profileTitle:'My profile',save:'Save changes',edit:'Edit profile',name:'Name',bio:'About you',skillsTeach:'Skills I can teach (comma separated)',skillsLearn:'Skills I want to learn (comma separated)',stageLabel:'Stage',noPeople:'No people found yet.',report:'Report',adminTitle:'Admin dashboard',adminOnly:'This page is for administrators only.',reported:'Report submitted for review.',saved:'Changes saved.',sent:'Sent.',error:'Something went wrong. Try again.',config:'Add your Supabase details in app.js, then run the database SQL in the supabase folder.',signout:'Are you sure you want to log out?',online:'Private message',start:'Start chat',postDeleted:'Post deleted',delete:'Delete',noChats:'No conversations yet.',members:'Members',status:'Account status'}};
-function t(k){return tr[lang][k]||k}function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function toast(s){$('#toast').textContent=s;$('#toast').classList.remove('hidden');setTimeout(()=>$('#toast').classList.add('hidden'),2600)}function initials(s='?'){return esc(s.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase())}function date(s){return new Date(s).toLocaleString(lang==='ar'?'ar-EG':'en-US',{dateStyle:'medium',timeStyle:'short'})}function setLang(l){lang=l;document.documentElement.lang=l;document.documentElement.dir=l==='ar'?'rtl':'ltr';document.body.classList.toggle('en',l==='en');$('#langBtn').textContent=l==='ar'?'English':'العربية';$$('[data-i]').forEach(e=>e.textContent=t(e.dataset.i));if(user)renderPage();else $('#configNotice').textContent=configured?'':'⚙ '+t('config')}
-$('#langBtn').onclick=()=>setLang(lang==='ar'?'en':'ar');$('#loginTab').onclick=()=>setAuthMode('login');$('#signupTab').onclick=()=>setAuthMode('signup');$('#authTop').onclick=()=>{if(!user)$('#authView').scrollIntoView({behavior:'smooth'})};function setAuthMode(m){authMode=m;$('#signupFields').classList.toggle('hidden',m!=='signup');$('#authSubmit').textContent=t(m);$('#loginTab').className='btn small '+(m==='login'?'':'light');$('#signupTab').className='btn small '+(m==='signup'?'':'light')}
-$('#authForm').onsubmit=async e=>{e.preventDefault();if(!db)return toast(t('config'));$('#authMsg').textContent='';const email=$('#email').value,password=$('#password').value;let r;if(authMode==='signup'){r=await db.auth.signUp({email,password,options:{data:{full_name:$('#fullName').value,stage:$('#stage').value}}});if(!r.error){$('#authMsg').textContent=lang==='ar'?'راجع بريدك لتأكيد الحساب إذا طُلب ذلك.':'Check your email to confirm your account if prompted.';setAuthMode('login')}}else r=await db.auth.signInWithPassword({email,password});if(r.error)$('#authMsg').textContent=r.error.message;else if(r.data.session)await boot(r.data.session.user)};
-async function boot(u){user=u;const {data}=await db.from('profiles').select('*').eq('id',u.id).maybeSingle();profile=data||{id:u.id,full_name:u.user_metadata?.full_name||u.email,stage:u.user_metadata?.stage||'',skills_teach:[],skills_learn:[],bio:''};$('#authView').classList.add('hidden');$('#appView').classList.remove('hidden');$('#authTop').textContent=profile.full_name?.split(' ')[0]||'Profile';$('#adminNav').classList.toggle('hidden',profile.role!=='admin');await renderPage()}
-async function signout(){if(!confirm(t('signout')))return;await db.auth.signOut();user=null;profile=null;$('#appView').classList.add('hidden');$('#authView').classList.remove('hidden')}
-$('#logout').onclick=signout;$$('.nav').forEach(n=>n.onclick=()=>{if(n.dataset.page==='admin'&&profile.role!=='admin')return;activePage=n.dataset.page;$$('.nav').forEach(x=>x.classList.toggle('active',x===n));renderPage()});
-function shell(title,sub=''){return `<div class="hero"><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>`}async function renderPage(){if(!user)return;$('#main').innerHTML='<div class="empty">Loading…</div>';if(activePage==='feed')await renderFeed();if(activePage==='discover')await renderDiscover();if(activePage==='chats')await renderChats();if(activePage==='profile')renderProfile();if(activePage==='admin')await renderAdmin()}
-const topics=['Programming','Design','Languages','Marketing','Artificial Intelligence','Science','Business','Writing','Other'];function topicOptions(){return topics.map(x=>`<option>${x}</option>`).join('')}
-async function renderFeed(){const {data,error}=await db.from('posts').select('*,profiles:author_id(full_name,stage)').order('created_at',{ascending:false}).limit(50);if(error){$('#main').innerHTML=`<div class="card empty">${esc(error.message)}</div>`;return}postsCache=data||[];$('#main').innerHTML=shell(t('hero'),t('heroSub'))+`<section class="card composer"><textarea id="postText" maxlength="2000" placeholder="${t('write')}"></textarea><div class="compose-bottom"><select class="select" id="postTopic">${topicOptions()}</select><button class="btn" id="publish">${t('publish')}</button></div></section><div id="feedPosts">${postsCache.length?postsCache.map(postCard).join(''):`<div class="card empty">${t('noPosts')}</div>`}</div>`;$('#publish').onclick=createPost;wirePostCards()}
-function postCard(p){const owner=p.author_id===user.id;return `<article class="card post" data-post="${p.id}"><div class="post-head"><div class="avatar">${initials(p.profiles?.full_name||'W')}</div><div><div class="post-name">${esc(p.profiles?.full_name||'WASLA member')}</div><div class="meta">${esc(p.profiles?.stage||'')} · ${date(p.created_at)}</div></div><span class="tag">${esc(p.topic||'Other')}</span></div><div class="post-text">${esc(p.body)}</div><div class="post-actions"><button class="action comments-toggle">💬 ${t('comments')}</button>${owner?`<button class="action delete-post">${t('delete')}</button>`:`<button class="action report-post">⚑ ${t('report')}</button>`}</div><div class="comments hidden"><div class="comment-list">Loading…</div><div class="comment-box"><input class="field" maxlength="700" placeholder="${t('comment')}"><button class="btn small add-comment">${t('send')}</button></div></div></article>`}
-async function createPost(){const body=$('#postText').value.trim();if(!body)return;if(!configured)return toast(t('config'));const {error}=await db.from('posts').insert({author_id:user.id,body,topic:$('#postTopic').value});if(error)return toast(error.message);toast(t('sent'));renderFeed()}
-function wirePostCards(){$$('.post').forEach(el=>{const id=el.dataset.post;el.querySelector('.comments-toggle').onclick=async()=>{const box=el.querySelector('.comments');box.classList.toggle('hidden');if(!box.classList.contains('hidden'))await loadComments(el,id)};el.querySelector('.add-comment').onclick=async()=>{const input=el.querySelector('.comment-box input'),body=input.value.trim();if(!body)return;const {error}=await db.from('comments').insert({post_id:id,author_id:user.id,body});if(error)return toast(error.message);input.value='';await loadComments(el,id)};el.querySelector('.delete-post')?.addEventListener('click',async()=>{if(!confirm(t('delete')+'?'))return;const {error}=await db.from('posts').delete().eq('id',id);if(error)toast(error.message);else el.remove()});el.querySelector('.report-post')?.addEventListener('click',()=>report('post',id));})}
-async function loadComments(el,id){const {data,error}=await db.from('comments').select('*,profiles:author_id(full_name)').eq('post_id',id).order('created_at');const list=el.querySelector('.comment-list');if(error){list.textContent=error.message;return}list.innerHTML=(data||[]).map(c=>`<div class="comment"><div class="avatar">${initials(c.profiles?.full_name||'')}</div><div><b>${esc(c.profiles?.full_name||'Member')}</b><div>${esc(c.body)}</div></div></div>`).join('')||`<small class="meta">—</small>`}
-async function renderDiscover(){const {data,error}=await db.from('profiles').select('id,full_name,stage,bio,skills_teach,skills_learn').neq('id',user.id).limit(100);if(error){$('#main').innerHTML=`<div class="card empty">${esc(error.message)}</div>`;return}$('#main').innerHTML=shell(t('discoverTitle'),t('discoverSub'))+`<div class="card composer"><input class="field" id="peopleSearch" placeholder="${t('find')}..." /></div><div id="peopleList">${peopleCards(data||[])}</div>`;$('#peopleSearch').oninput=()=>{const q=$('#peopleSearch').value.toLowerCase();$('#peopleList').innerHTML=peopleCards((data||[]).filter(p=>(p.full_name||'').toLowerCase().includes(q)||[...(p.skills_teach||[]),...(p.skills_learn||[])].join(' ').toLowerCase().includes(q)));wirePeople()};wirePeople()}
-function peopleCards(arr){return arr.length?arr.map(p=>`<div class="card post person-card" data-person="${p.id}"><div class="post-head"><div class="avatar">${initials(p.full_name)}</div><div><b>${esc(p.full_name||'WASLA member')}</b><div class="meta">${esc(p.stage||'')}</div></div><button class="btn small" style="margin-inline-start:auto" data-chat="${p.id}">${t('connect')}</button></div>${p.bio?`<p style="font-size:13px">${esc(p.bio)}</p>`:''}<div class="meta">${t('teach')}</div><div class="skill-pills">${(p.skills_teach||[]).map(x=>`<span class="pill">${esc(x)}</span>`).join('')||'—'}</div><div class="meta" style="margin-top:9px">${t('learn')}</div><div class="skill-pills">${(p.skills_learn||[]).map(x=>`<span class="pill">${esc(x)}</span>`).join('')||'—'}</div></div>`).join(''):`<div class="card empty">${t('noPeople')}</div>`}
-function wirePeople(){$$('[data-chat]').forEach(b=>b.onclick=()=>startChat(b.dataset.chat))}
-function renderProfile(){const p=profile||{};$('#main').innerHTML=shell(t('profileTitle'),t('edit'))+`<section class="card composer"><form id="profileForm" class="profile-grid"><label>${t('name')}<input class="field" id="pName" maxlength="70" value="${esc(p.full_name||'')}"></label><label>${t('stageLabel')}<select class="field" id="pStage"><option ${p.stage==='مدرسة'?'selected':''}>مدرسة</option><option ${p.stage==='جامعة'?'selected':''}>جامعة</option><option ${p.stage==='خريج'?'selected':''}>خريج</option><option ${p.stage==='تعلم ذاتي'?'selected':''}>تعلم ذاتي</option></select></label><label style="grid-column:1/-1">${t('bio')}<textarea class="field" id="pBio" maxlength="500">${esc(p.bio||'')}</textarea></label><label>${t('skillsTeach')}<input class="field" id="pTeach" value="${esc((p.skills_teach||[]).join(', '))}"></label><label>${t('skillsLearn')}<input class="field" id="pLearn" value="${esc((p.skills_learn||[]).join(', '))}"></label><button class="btn" type="submit">${t('save')}</button></form></section>`;$('#profileForm').onsubmit=async e=>{e.preventDefault();const patch={full_name:$('#pName').value.trim(),stage:$('#pStage').value,bio:$('#pBio').value.trim(),skills_teach:$('#pTeach').value.split(',').map(x=>x.trim()).filter(Boolean).slice(0,20),skills_learn:$('#pLearn').value.split(',').map(x=>x.trim()).filter(Boolean).slice(0,20),updated_at:new Date().toISOString()};const {data,error}=await db.from('profiles').update(patch).eq('id',user.id).select().single();if(error)return toast(error.message);profile=data;toast(t('saved'))}}
-async function startChat(otherId){const {data,error}=await db.rpc('start_conversation',{target_user:otherId});if(error)return toast(error.message);activeChat=data;activePage='chats';$$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page==='chats'));renderChats()}
-async function renderChats(){const {data,error}=await db.from('conversation_members').select('conversation_id,conversations(id,updated_at,conversation_members(user_id,profiles:profiles!user_id(id,full_name)))').eq('user_id',user.id);if(error){$('#main').innerHTML=`<div class="card empty">${esc(error.message)}</div>`;return}const convs=(data||[]).map(x=>x.conversations).filter(Boolean);if(!activeChat&&convs.length)activeChat=convs[0].id;$('#main').innerHTML=shell(t('chatsTitle'),t('chooseChat'))+`<div class="chat-layout"><div class="card chat-list">${convs.length?convs.map(c=>{const other=c.conversation_members?.find(m=>m.user_id!==user.id)?.profiles;return `<div class="chat-item ${activeChat===c.id?'active':''}" data-conv="${c.id}"><b>${esc(other?.full_name||'WASLA member')}</b><div class="meta">${t('online')}</div></div>`}).join(''):`<div class="empty">${t('noChats')}</div>`}</div><div class="card chat-window"><div class="chat-messages" id="chatMessages"><div class="empty">${t('chooseChat')}</div></div><form class="chat-send" id="chatForm"><input class="field" id="chatInput" maxlength="2000" placeholder="${t('comment')}" ${convs.length?'':'disabled'}><button class="btn" ${convs.length?'':'disabled'}>${t('send')}</button></form></div></div>`;$$('[data-conv]').forEach(x=>x.onclick=()=>{activeChat=x.dataset.conv;renderChats()});if(activeChat&&convs.some(c=>c.id===activeChat))await loadMessages();$('#chatForm').onsubmit=sendMessage}
-async function loadMessages(){const box=$('#chatMessages');if(!box)return;const {data,error}=await db.from('messages').select('*').eq('conversation_id',activeChat).order('created_at').limit(200);if(error){box.textContent=error.message;return}box.innerHTML=(data||[]).map(m=>`<div class="bubble ${m.sender_id===user.id?'mine':''}">${esc(m.body)}<div style="font-size:10px;opacity:.7;margin-top:4px">${date(m.created_at)}</div></div>`).join('')||`<div class="empty">${t('chooseChat')}</div>`;box.scrollTop=box.scrollHeight;if(chatChannel)db.removeChannel(chatChannel);chatChannel=db.channel('messages-'+activeChat).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'conversation_id=eq.'+activeChat},payload=>{if(payload.new.sender_id!==user.id)loadMessages()}).subscribe()}
-async function sendMessage(e){e.preventDefault();const body=$('#chatInput').value.trim();if(!body||!activeChat)return;const {error}=await db.from('messages').insert({conversation_id:activeChat,sender_id:user.id,body});if(error)return toast(error.message);$('#chatInput').value='';await loadMessages()}
-async function report(targetType,targetId){const reason=prompt(lang==='ar'?'ما سبب الإبلاغ؟':'Why are you reporting this?');if(!reason)return;const {error}=await db.from('reports').insert({reporter_id:user.id,target_type:targetType,target_id:targetId,reason});toast(error?t('error'):t('reported'))}
-async function renderAdmin(){if(profile.role!=='admin'){return $('#main').innerHTML=`<div class="card empty">${t('adminOnly')}</div>`}const [{count:users},{count:posts},{data:reports},{data:visits,error:visitsError}]=await Promise.all([db.from('profiles').select('*',{count:'exact',head:true}),db.from('posts').select('*',{count:'exact',head:true}),db.from('reports').select('*,profiles:reporter_id(full_name)').order('created_at',{ascending:false}).limit(50),db.rpc('get_site_visit_count')]);const visitCount=visitsError?'—':(visits??0);$('#main').innerHTML=shell(t('adminTitle'),'WASLA community overview')+`<div class="profile-grid"><div class="card composer"><div class="meta">Visitors</div><h2>${visitCount}</h2><div class="meta">Unique browser sessions (approx.)</div></div><div class="card composer"><div class="meta">Users</div><h2>${users||0}</h2></div><div class="card composer"><div class="meta">Posts</div><h2>${posts||0}</h2></div></div>${visitsError?`<p class="meta">Visit counter setup required: run the updated supabase/schema.sql file.</p>`:''}<h3>Reports</h3>${(reports||[]).map(r=>`<div class="card post"><b>${esc(r.target_type)} · ${esc(r.profiles?.full_name||'Member')}</b><p>${esc(r.reason)}</p><small class="meta">${date(r.created_at)} · ${esc(r.status)}</small><button class="btn small" data-resolve="${r.id}">Resolve</button></div>`).join('')||'<div class="card empty">No reports</div>'}`;$$('[data-resolve]').forEach(b=>b.onclick=async()=>{const {error}=await db.from('reports').update({status:'reviewed'}).eq('id',b.dataset.resolve);if(error)toast(error.message);else renderAdmin()})}
-async function init(){setLang('ar');setAuthMode('login');if(!configured){$('#configNotice').classList.remove('hidden');return}$('#configNotice').classList.add('hidden');const {data:{session}}=await db.auth.getSession();if(session)await boot(session.user);db.auth.onAuthStateChange((_event,session)=>{if(session&&!user)boot(session.user)})}init();
+
+function friendlyError(error) {
+  const errors = {
+    "auth/email-already-in-use": "هذا البريد الإلكتروني مسجل بالفعل.",
+    "auth/invalid-email": "البريد الإلكتروني غير صحيح.",
+    "auth/weak-password": "كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل.",
+    "auth/invalid-credential": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+    "auth/user-not-found": "لا يوجد حساب بهذا البريد الإلكتروني.",
+    "auth/wrong-password": "كلمة المرور غير صحيحة.",
+    "auth/network-request-failed": "تأكد من اتصالك بالإنترنت.",
+    "permission-denied": "صلاحيات Firebase غير مكتملة. سنضبط قواعد الحماية في الخطوة التالية.",
+    "unavailable": "خدمة Firebase غير متاحة حاليًا. حاول مرة أخرى."
+  };
+
+  return errors[error?.code] || error?.message || "حدث خطأ غير متوقع.";
+}
+
+// ==========================================
+// 4. MODAL CONTROLS
+// ==========================================
+
+function openAuthModal(mode = "login") {
+  $("authModal")?.classList.add("show");
+  showAuthMode(mode);
+}
+
+function closeAuthModal() {
+  $("authModal")?.classList.remove("show");
+}
+
+function showAuthMode(mode) {
+  const login = $("loginForm");
+  const signup = $("signupForm");
+
+  if (!login || !signup) return;
+
+  login.style.display = mode === "login" ? "block" : "none";
+  signup.style.display = mode === "signup" ? "block" : "none";
+}
+
+$("loginOpenBtn")?.addEventListener("click", () => openAuthModal("login"));
+$("signupOpenBtn")?.addEventListener("click", () => openAuthModal("signup"));
+$("heroJoinBtn")?.addEventListener("click", () => openAuthModal("signup"));
+$("closeAuthBtn")?.addEventListener("click", closeAuthModal);
+
+$("showSignupBtn")?.addEventListener("click", () => showAuthMode("signup"));
+$("showLoginBtn")?.addEventListener("click", () => showAuthMode("login"));
+
+$("authModal")?.addEventListener("click", (event) => {
+  if (event.target === $("authModal")) closeAuthModal();
+});
+
+// ==========================================
+// 5. SIGN UP
+// ==========================================
+
+$("signupBtn")?.addEventListener("click", async () => {
+  const name = $("signupName").value.trim();
+  const email = $("signupEmail").value.trim();
+  const password = $("signupPassword").value;
+  const skill = $("signupSkill").value.trim();
+
+  if (!name || !email || !password) {
+    showToast("من فضلك أكمل الاسم والبريد الإلكتروني وكلمة المرور.");
+    return;
+  }
+
+  if (password.length < 6) {
+    showToast("كلمة المرور يجب ألا تقل عن 6 أحرف.");
+    return;
+  }
+
+  const button = $("signupBtn");
+  setButtonLoading(button, true, "إنشاء الحساب");
+
+  try {
+    const result = await createUserWithEmailAndPassword(
+      auth,
+      email,
+      password
+    );
+
+    await setDoc(doc(db, "users", result.user.uid), {
+      name,
+      email,
+      skill,
+      role: "user",
+      createdAt: serverTimestamp()
+    });
+
+    closeAuthModal();
+    showToast("مرحبًا بك في مجتمع وَصلة! تم إنشاء حسابك.");
+  } catch (error) {
+    showToast(friendlyError(error));
+  } finally {
+    setButtonLoading(button, false, "إنشاء الحساب");
+  }
+});
+
+// ==========================================
+// 6. LOGIN
+// ==========================================
+
+$("loginBtn")?.addEventListener("click", async () => {
+  const email = $("loginEmail").value.trim();
+  const password = $("loginPassword").value;
+
+  if (!email || !password) {
+    showToast("اكتب البريد الإلكتروني وكلمة المرور.");
+    return;
+  }
+
+  const button = $("loginBtn");
+  setButtonLoading(button, true, "تسجيل الدخول");
+
+  try {
+    await signInWithEmailAndPassword(auth, email, password);
+    closeAuthModal();
+    showToast("تم تسجيل الدخول بنجاح.");
+  } catch (error) {
+    showToast(friendlyError(error));
+  } finally {
+    setButtonLoading(button, false, "تسجيل الدخول");
+  }
+});
+
+// ==========================================
+// 7. LOGOUT
+// ==========================================
+
+$("logoutBtn")?.addEventListener("click", async () => {
+  try {
+    await signOut(auth);
+    showToast("تم تسجيل الخروج.");
+  } catch (error) {
+    showToast(friendlyError(error));
+  }
+});
+
+// ==========================================
+// 8. AUTH STATE
+// ==========================================
+
+onAuthStateChanged(auth, async (user) => {
+  currentUser = user;
+
+  const loginButton = $("loginOpenBtn");
+  const signupButton = $("signupOpenBtn");
+  const userArea = $("userArea");
+  const userName = $("navUserName");
+  const postHint = $("postHint");
+  const postText = $("postText");
+
+  if (user) {
+    if (loginButton) loginButton.style.display = "none";
+    if (signupButton) signupButton.style.display = "none";
+    if (userArea) userArea.classList.add("show");
+
+    let name = user.displayName || user.email;
+
+    try {
+      const profile = await getDoc(doc(db, "users", user.uid));
+      if (profile.exists()) {
+        name = profile.data().name || name;
+      }
+    } catch (error) {
+      console.error("Profile read error:", error);
+    }
+
+    if (userName) userName.textContent = `أهلًا، ${name}`;
+    if (postHint) postHint.textContent = "شارك فكرة أو مهارة مع المجتمع.";
+    if (postText) postText.placeholder = "اكتب مشاركتك التعليمية هنا...";
+  } else {
+    if (loginButton) loginButton.style.display = "";
+    if (signupButton) signupButton.style.display = "";
+    if (userArea) userArea.classList.remove("show");
+
+    if (postHint) postHint.textContent = "سجّل الدخول للمشاركة مع المجتمع.";
+    if (postText) postText.placeholder = "ما المهارة التي تستطيع تعليمها؟ أو ماذا تريد أن تتعلم؟";
+  }
+
+  listenToPosts();
+});
+
+// ==========================================
+// 9. CREATE A POST
+// ==========================================
+
+$("publishBtn")?.addEventListener("click", async () => {
+  if (!currentUser) {
+    showToast("سجّل الدخول أولًا حتى تتمكن من النشر.");
+    openAuthModal("login");
+    return;
+  }
+
+  const text = $("postText").value.trim();
+
+  if (text.length < 3) {
+    showToast("اكتب مشاركة أطول قليلًا.");
+    return;
+  }
+
+  if (text.length > 2000) {
+    showToast("المشاركة طويلة جدًا. الحد الأقصى 2000 حرف.");
+    return;
+  }
+
+  const button = $("publishBtn");
+  setButtonLoading(button, true, "نشر المشاركة");
+
+  try {
+    const profile = await getDoc(doc(db, "users", currentUser.uid));
+    const name = profile.exists()
+      ? profile.data().name || "عضو وَصلة"
+      : "عضو وَصلة";
+
+    await addDoc(collection(db, "posts"), {
+      text,
+      authorId: currentUser.uid,
+      authorName: name,
+      likes: [],
+      createdAt: serverTimestamp()
+    });
+
+    $("postText").value = "";
+    showToast("تم نشر مشاركتك بنجاح!");
+  } catch (error) {
+    showToast(friendlyError(error));
+  } finally {
+    setButtonLoading(button, false, "نشر المشاركة");
+  }
+});
+
+// ==========================================
+// 10. LOAD POSTS
+// ==========================================
+
+function listenToPosts() {
+  if (unsubscribePosts) {
+    unsubscribePosts();
+    unsubscribePosts = null;
+  }
+
+  const container = $("postsContainer");
+  if (!container) return;
+
+  const postsQuery = query(
+    collection(db, "posts"),
+    orderBy("createdAt", "desc"),
+    limit(40)
+  );
+
+  unsubscribePosts = onSnapshot(postsQuery, (snapshot) => {
+    $("postCount").textContent = snapshot.size.toLocaleString("en-US");
+
+    if (snapshot.empty) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <div style="font-size:35px">🌿</div>
+          <strong>كن أول من يشارك المعرفة!</strong>
+          <div>اكتب أول مشاركة تعليمية في مجتمع وَصلة.</div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = "";
+
+    snapshot.forEach((postDocument) => {
+      const post = postDocument.data();
+      const postId = postDocument.id;
+      const likes = Array.isArray(post.likes) ? post.likes : [];
+      const liked = currentUser && likes.includes(currentUser.uid);
+      const initial = (post.authorName || "و").trim().charAt(0);
+
+      const article = document.createElement("article");
+      article.className = "post";
+
+      article.innerHTML = `
+        <div class="post-head">
+          <div class="avatar">${escapeHTML(initial)}</div>
+          <div>
+            <strong>${escapeHTML(post.authorName || "عضو وَصلة")}</strong>
+            <small>${formatDate(post.createdAt)}</small>
+          </div>
+        </div>
+
+        <div class="post-content">${escapeHTML(post.text)}</div>
+
+        <div class="post-actions">
+          <button class="text-action like-button" data-post-id="${escapeHTML(postId)}">
+            ${liked ? "❤️" : "🤍"} ${likes.length} إعجاب
+          </button>
+          <span class="text-action">🌱 مجتمع وَصلة</span>
+        </div>
+      `;
+
+      container.appendChild(article);
+    });
+  }, (error) => {
+    console.error("Posts listener error:", error);
+    showToast(friendlyError(error));
+  });
+}
+
+// ==========================================
+// 11. LIKE A POST
+// ==========================================
+
+$("postsContainer")?.addEventListener("click", async (event) => {
+  const button = event.target.closest(".like-button");
+  if (!button) return;
+
+  if (!currentUser) {
+    showToast("سجّل الدخول للإعجاب بالمشاركة.");
+    openAuthModal("login");
+    return;
+  }
+
+  const postId = button.dataset.postId;
+  if (!postId) return;
+
+  try {
+    const postRef = doc(db, "posts", postId);
+
+    await runTransaction(db, async (transaction) => {
+      const postSnapshot = await transaction.get(postRef);
+
+      if (!postSnapshot.exists()) {
+        throw new Error("المشاركة غير موجودة.");
+      }
+
+      const likes = postSnapshot.data().likes || [];
+      const alreadyLiked = likes.includes(currentUser.uid);
+
+      if (alreadyLiked) {
+        transaction.update(postRef, {
+          likes: likes.filter((uid) => uid !== currentUser.uid)
+        });
+      } else {
+        transaction.update(postRef, {
+          likes: arrayUnion(currentUser.uid)
+        });
+      }
+    });
+  } catch (error) {
+    showToast(friendlyError(error));
+  }
+});
+
+// ==========================================
+// 12. VISITOR COUNTER
+// Starts at 100
+// One count per browser tab session
+// ==========================================
+
+async function updateVisitorCounter() {
+  const counterElement = $("visitorCount");
+  const counterRef = doc(db, "stats", "visitors");
+
+  const sessionKey = "wasla_visitor_counted_v1";
+  let alreadyCounted = false;
+
+  try {
+    alreadyCounted = sessionStorage.getItem(sessionKey) === "yes";
+  } catch (error) {
+    console.warn("Session storage unavailable:", error);
+  }
+
+  try {
+    const total = await runTransaction(db, async (transaction) => {
+      const counterSnapshot = await transaction.get(counterRef);
+
+      // First initialization: start at exactly 100.
+      if (!counterSnapshot.exists()) {
+        transaction.set(counterRef, {
+          count: 100,
+          updatedAt: serverTimestamp()
+        });
+
+        return 100;
+      }
+
+      const currentCount = Number(counterSnapshot.data().count || 100);
+
+      // Count a new browser session once.
+      if (!alreadyCounted) {
+        const nextCount = currentCount + 1;
+
+        transaction.update(counterRef, {
+          count: nextCount,
+          updatedAt: serverTimestamp()
+        });
+
+        return nextCount;
+      }
+
+      return currentCount;
+    });
+
+    if (counterElement) {
+      counterElement.textContent = total.toLocaleString("en-US");
+    }
+
+    try {
+      sessionStorage.setItem(sessionKey, "yes");
+    } catch (error) {
+      console.warn("Could not save visitor session:", error);
+    }
+
+  } catch (error) {
+    console.error("Visitor counter error:", error);
+
+    // Temporary visual fallback only.
+    if (counterElement) {
+      counterElement.textContent = "100";
+    }
+
+    showToast("عداد الزوار يحتاج إلى ضبط صلاحيات Firestore.");
+  }
+}
+
+// ==========================================
+// 13. MEMBERS COUNTER
+// ==========================================
+
+function listenToMembers() {
+  if (unsubscribeUsers) unsubscribeUsers();
+
+  unsubscribeUsers = onSnapshot(
+    collection(db, "users"),
+    (snapshot) => {
+      $("memberCount").textContent =
+        snapshot.size.toLocaleString("en-US");
+    },
+    (error) => {
+      console.error("Members counter error:", error);
+      $("memberCount").textContent = "—";
+    }
+  );
+}
+
+// ==========================================
+// 14. START APPLICATION
+// ==========================================
+
+async function startWASLA() {
+  $("visitorCount").textContent = "100";
+  $("memberCount").textContent = "—";
+  $("postCount").textContent = "—";
+
+  await updateVisitorCounter();
+  listenToMembers();
+}
+
+startWASLA();
+
+console.log("WASLA Firebase application initialized.");
